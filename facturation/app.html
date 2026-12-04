@@ -1295,8 +1295,7 @@ function renderEditor(){
   $('#ed-close').addEventListener('click',async()=>{if(!ro&&dirty()){if(!await confirmBox('Quitter sans enregistrer ?','Les modifications de ce brouillon seront perdues.','Quitter',true))return;}closeEditor();});
   $$('.ed-tabs button',ed).forEach(b=>b.addEventListener('click',()=>{S.edTab=b.dataset.tab;$('.ed-body',ed).dataset.tab=S.edTab;$$('.ed-tabs button',ed).forEach(x=>x.classList.toggle('on',x===b));}));
   if(!ro){bindForm(ed);$('#ed-save').addEventListener('click',saveDraft);$('#ed-emit').addEventListener('click',emit);}
-  else if($('#pj-box',ed))pjPanel(ed,d);
-  else bindRo(ed);
+  else{bindRo(ed);if($('#pj-box',ed))pjPanel(ed,d);}
   updatePreview();
 }
 function dirty(){const d=S.edit;const orig=S.docs.find(x=>x.id===d.id);if(!orig)return (d.lignes||[]).some(l=>l.designation)||!!d.clientId;const a=strip(orig),b=strip(d);delete a.updatedAt;delete b.updatedAt;return JSON.stringify(a)!==JSON.stringify(b);}
