@@ -184,7 +184,7 @@ fieldset{border:0;margin:0;padding:0}
 .pp td{padding:6px 4px;border-bottom:1px solid var(--paper-line);vertical-align:top}
 .pp td small{display:block;color:var(--paper-muted)}
 .pp .r{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pp-tot{margin-left:auto;width:55%;margin-top:10px}
+.pp-tot{margin-left:auto;width:55%;margin-top:10px}.pp-acq{display:inline-block;margin-top:7px;border:2px solid #2e7d4f;color:#2e7d4f;font-weight:700;letter-spacing:.14em;padding:2px 9px;border-radius:4px;transform:rotate(-4deg);font-size:12px}.pp-acq small{display:block;letter-spacing:0;font-weight:600;font-size:9.5px}.pp-tot .acq{color:#2e7d4f}.pay-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;padding:0 18px 4px;align-items:start}.pay-grid .form{padding:0}.pay-grid .paper{aspect-ratio:auto;font-size:9.5px;padding:20px 18px}@media(max-width:700px){.pay-grid{grid-template-columns:1fr;padding:0 12px}}
 .pp-tot div{display:flex;justify-content:space-between;padding:2px 4px}
 .pp-tot .g{border-top:1.5px solid var(--paper-ink);margin-top:4px;padding-top:5px;font-weight:600;font-size:13px}
 .pp-pay{margin-top:12px;padding:8px 10px;background:var(--paper);border:1px dashed var(--paper-accent);border-radius:4px;color:var(--paper-ink);word-break:break-all}
@@ -658,9 +658,10 @@ function soldeTotHtml(d,t,fr){
   return `<div class="pp-tot"><div><span>Total de la prestation HT</span><span class="r">${eur(P.ht)}</span></div>${fr?'':P.tvas.map(x=>`<div><span>TVA ${fmtTaux(x.taux)} sur ${fmtNum(x.base)}</span><span class="r">${eur(x.montant)}</span></div>`).join('')}
    <div style="font-weight:700;font-size:12.5px;border-top:1px solid var(--paper-line);margin-top:3px;padding-top:4px"><span>Total de la prestation TTC</span><span class="r">${eur(P.ttc)}</span></div>
    <div><span>Acompte${si.refs.length>1?'s':''} déjà facturé${si.refs.length>1?'s':''}${si.refs.length?' ('+esc(si.refs.join(', '))+')':''}</span><span class="r">− ${eur(si.deduit)}</span></div>
-   <div class="g"><span>Net à payer TTC</span><span class="r">${eur(t.ttc)}</span></div>
-   <div style="color:var(--paper-muted);font-size:10px"><span>dont HT ${eur(t.ht)}${fr?'':' · '+t.tvas.map(x=>'TVA '+fmtTaux(x.taux)+' '+eur(x.montant)).join(' · ')}</span></div></div>`;
+   <div class="g"><span>${acquit(d)?'Montant TTC de cette facture':'Net à payer TTC'}</span><span class="r">${eur(t.ttc)}</span></div>
+   <div style="color:var(--paper-muted);font-size:10px"><span>dont HT ${eur(t.ht)}${fr?'':' · '+t.tvas.map(x=>'TVA '+fmtTaux(x.taux)+' '+eur(x.montant)).join(' · ')}</span></div>${acquit(d)?acqRows(d,t):''}</div>`;
 }
+function acqRows(d,t){const a=acquit(d);return `<div class="acq"><span>Réglé ${esc(acqTxt(a))}</span><span class="r">− ${eur(t.ttc)}</span></div><div class="g acq"><span>Net à payer</span><span class="r">${eur(0)}</span></div>`;}
 function soldeInfo(d){
   if(!d||d.type!=='facture')return null;
   const ded=(d.lignes||[]).filter(l=>l.acompteRef);if(!ded.length)return null;
@@ -1521,13 +1522,22 @@ async function depotFLP(d,force){
     toast(j.deja?'Déjà classée dans Factures FLP':'PDF classé dans Factures FLP'+(dep&&dep.fichier?' : '+dep.fichier:''));
   }catch(e){console.error(e);toast("Le PDF n'a pas pu être classé dans Factures FLP ("+(e.message||'erreur')+"). Réessaie avec le bouton « Classer dans Factures FLP ».");}
 }
+/* facture acquittée : réglée en totalité, net à payer 0 € */
+const acquit=d=>d&&d.type==='facture'&&d.statut==='payee'&&d.paiement&&d.paiement.date?d.paiement:null;
+const acqTxt=a=>`le ${fmtDate(a.date)}${a.mode?' par '+String(a.mode).toLowerCase():''}`;
 function payForm(d){
-  openModal(`<div class="panel-h"><h2>Paiement de ${esc(d.numero)}</h2></div><div class="form">
+  const nd=()=>({...d,statut:'payee',paiement:{date:$('#pay-date').value||today(),mode:$('#pay-mode').value}});
+  openModal(`<div class="panel-h"><h2>Paiement de ${esc(d.numero)}</h2></div><div class="pay-grid"><div class="form" style="grid-template-columns:1fr">
     <div class="field"><label for="pay-date">Date du paiement</label><input type="date" id="pay-date" value="${today()}"></div>
     <div class="field"><label for="pay-mode">Mode</label><select id="pay-mode">${MODES.map(m=>`<option>${m}</option>`).join('')}</select></div>
-    <div class="field full"><span class="hint">Montant attendu : <b class="num">${eur(totals(d).ttc)}</b></span></div></div>
-    <div class="foot"><button class="btn" data-a="no">Annuler</button><button class="btn primary" data-a="ok">Marquer payée</button></div>`,dl=>dl.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;
-      if(b.dataset.a==='ok'){const nd={...d,statut:'payee',paiement:{date:$('#pay-date').value,mode:$('#pay-mode').value}};closeModal();await safe(()=>put('docs',nd),'Facture marquée payée');S.edit=nd;renderEditor();depotFLP(nd);}else closeModal();}));
+    <div class="field"><span class="hint">Montant réglé : <b class="num">${eur(totals(d).ttc)}</b><br>La facture devient une <b>facture acquittée</b> : tampon « Acquittée », montant réglé déduit et <b>net à payer 0,00 €</b>. Le numéro et les montants ne changent pas.</span></div></div>
+    <div><div class="muted" style="font-size:12.5px;margin-bottom:6px">Aperçu de la facture acquittée</div><div class="paper long" id="pay-paper"></div></div></div>
+    <div class="foot"><button class="btn" data-a="no">Annuler</button><button class="btn" data-a="pdf">${ICON.dl} Aperçu PDF</button><button class="btn primary" data-a="ok">Valider : marquer payée</button></div>`,dl=>{
+      dl.classList.add('wide');const draw=()=>{$('#pay-paper',dl).innerHTML=paperHtml(nd());};draw();
+      dl.addEventListener('input',draw);dl.addEventListener('change',draw);
+      dl.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;
+      if(b.dataset.a==='pdf'){downloadPdf(nd());return;}
+      if(b.dataset.a==='ok'){const x=nd();closeModal();await safe(()=>put('docs',x),'Facture acquittée');S.edit=x;renderEditor();depotFLP(x);}else closeModal();});});
 }
 
 /* ---------- paper (HTML preview) ---------- */
@@ -1536,7 +1546,8 @@ function legalLines(d){
   const il=idLine(s);if(il)out.push((s.nom?s.nom+' · ':'')+il);
   if(s.regimeTva==='franchise')out.push('TVA non applicable, art. 293 B du CGI.');
   if(d.type==='facture'){
-    out.push(`Paiement ${(+s.delaiPaiement||0)===0?'à réception':'à '+(+s.delaiPaiement)+' jours'} (échéance le ${fmtDate(d.echeance)}). Pas d'escompte pour paiement anticipé.`);
+    if(acquit(d))out.push(`Facture acquittée : réglée en totalité ${acqTxt(acquit(d))}.`);
+    else out.push(`Paiement ${(+s.delaiPaiement||0)===0?'à réception':'à '+(+s.delaiPaiement)+' jours'} (échéance le ${fmtDate(d.echeance)}). Pas d'escompte pour paiement anticipé.`);
     out.push(`En cas de retard de paiement : pénalités au ${s.penalites||"taux d'intérêt de la BCE majoré de 10 points"}.`);
     if(c&&c.type==='pro')out.push('Indemnité forfaitaire pour frais de recouvrement : 40 € (art. L441-10 du Code de commerce).');
     out.push(`Nature de l'opération : ${NATURES[d.nature]||NATURES.services}.`);
@@ -1560,7 +1571,7 @@ function paperHtml(d){
   const lines=(d.lignes||[]).filter(l=>l.designation||hasPrice(l));
   return `<div class="pp">${d.statut==='brouillon'?'<div class="pp-wm">BROUILLON</div>':''}
    <div class="pp-top"><div class="pp-co">${S.settings.logo?`<img class="pp-logo" src="${S.settings.logo}" alt="">`:''}<b>${esc(s.nom||'Nom de ton entreprise')}</b>${coLines(s).map(esc).join('<br>')}</div>
-   <div class="pp-title"><h4>${ttl}</h4><div class="n">${esc(d.numero||(d.test&&String(d.numeroTest||'').trim())||'N° attribué à l\'émission')}</div><div>Date : ${fmtDate(d.date)}</div>${d.type==='facture'?`<div>Échéance : ${fmtDate(d.echeance)}</div>`:''}${d.type==='devis'?`<div>Validité : ${fmtDate(d.validite)}</div>`:''}</div></div>
+   <div class="pp-title"><h4>${ttl}</h4><div class="n">${esc(d.numero||(d.test&&String(d.numeroTest||'').trim())||'N° attribué à l\'émission')}</div><div>Date : ${fmtDate(d.date)}</div>${d.type==='facture'?`<div>Échéance : ${fmtDate(d.echeance)}</div>`:''}${acquit(d)?`<div class="pp-acq">ACQUITTÉE<small>${esc(acqTxt(acquit(d)))}</small></div>`:''}${d.type==='devis'?`<div>Validité : ${fmtDate(d.validite)}</div>`:''}</div></div>
    <div class="pp-cl"><b>${esc(c?c.nom:'Client')}</b><br>${clLines(c).map(esc).join('<br>')}</div>
    ${d.objet?`<p class="pp-obj"><b>Objet :</b> ${esc(d.objet)}</p>`:''}
    ${chorusLine(d)?`<p class="pp-obj">${esc(chorusLine(d))}</p>`:''}
@@ -1569,9 +1580,9 @@ function paperHtml(d){
    ${lines.length?lines.map(l=>`<tr><td>${esc(l.designation)}${l.details?`<small>${esc(l.details).replace(/\n/g,'<br>')}</small>`:''}</td><td class="r">${fmtNum(+l.qte||0,(+l.qte%1)?2:0)} ${esc(l.unite)}</td><td class="r">${fmtNum(ttcCols(d)?+l.puTTC||0:puHT(l,d))}</td>${fr?'':`<td class="r">${fmtTaux(l.tva)}</td>`}<td class="r">${fmtNum(ttcCols(d)?lineTTC(l,d):lineHT(l,d))}</td>${extraTTC(d)?`<td class="r">${fmtNum(lineTTC(l,d))}</td>`:''}</tr>`).join(''):`<tr><td colspan="5" style="color:var(--paper-muted)">Ajoute des lignes…</td></tr>`}
    </tbody></table>
    ${acompteInfo(d)?`<div class="pp-evt" style="margin-top:10px">${acompteInfo(d).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:''}${soldeInfo(d)?soldeTotHtml(d,t,fr):''}<div class="pp-tot"${soldeInfo(d)?' hidden':''}><div><span>Total HT</span><span class="r">${eur(t.ht)}</span></div>${fr?'':t.tvas.map(x=>`<div><span>TVA ${fmtTaux(x.taux)} sur ${fmtNum(x.base)}</span><span class="r">${eur(x.montant)}</span></div>`).join('')}
-   <div class="g"><span>${d.type==='avoir'?'Total avoir TTC':'Total TTC'}</span><span class="r">${eur(d.type==='avoir'?-t.ttc:t.ttc)}</span></div>${acompteDemande(d)?`<div style="font-weight:600;color:var(--paper-accent)"><span>Acompte à verser (${fmtNum(acompteDemande(d).pct,0)} %)</span><span class="r">${eur(acompteDemande(d).mt)}</span></div>`:''}</div>
-   ${d.type==='facture'&&d.lienPaiement?`<div class="pp-pay"><b>Payer par carte :</b> <a href="${esc(d.lienPaiement)}" target="_blank" rel="noopener" style="color:var(--paper-accent)">${esc(d.lienPaiement)}</a></div>`:''}
-   ${d.type==='facture'&&virLines(d,s).length?`<div class="pp-ment" style="margin-top:10px;color:var(--paper-ink)"><b>Par virement</b>${virLines(d,s).map(x=>'<br>'+esc(x)).join('')}</div>`:''}
+   <div class="g"><span>${d.type==='avoir'?'Total avoir TTC':'Total TTC'}</span><span class="r">${eur(d.type==='avoir'?-t.ttc:t.ttc)}</span></div>${acquit(d)&&!soldeInfo(d)?acqRows(d,t):''}${acompteDemande(d)?`<div style="font-weight:600;color:var(--paper-accent)"><span>Acompte à verser (${fmtNum(acompteDemande(d).pct,0)} %)</span><span class="r">${eur(acompteDemande(d).mt)}</span></div>`:''}</div>
+   ${d.type==='facture'&&d.lienPaiement&&!acquit(d)?`<div class="pp-pay"><b>Payer par carte :</b> <a href="${esc(d.lienPaiement)}" target="_blank" rel="noopener" style="color:var(--paper-accent)">${esc(d.lienPaiement)}</a></div>`:''}
+   ${d.type==='facture'&&!acquit(d)&&virLines(d,s).length?`<div class="pp-ment" style="margin-top:10px;color:var(--paper-ink)"><b>Par virement</b>${virLines(d,s).map(x=>'<br>'+esc(x)).join('')}</div>`:''}
    ${d.notes?`<p style="margin-top:12px">${esc(d.notes).replace(/\n/g,'<br>')}</p>`:''}
    ${d.type==='devis'&&d.lienDevis?`<div class="pp-pay"><b>${d.acompteDemande&&HOSTED&&window.GPF.sumup?"Accepter ce devis et régler l'acompte en ligne":'Accepter ce devis en ligne'} :</b> <a href="${esc(d.lienDevis)}" target="_blank" rel="noopener" style="color:var(--paper-accent)">${esc(d.lienDevis)}</a></div>`:''}
    ${condLines(d).length?`<div class="pp-cond"><b>Conditions de la prestation</b>${condLines(d).map(x=>`<p>• ${esc(x)}</p>`).join('')}</div>`:''}
@@ -1601,6 +1612,9 @@ function buildPdf(d,fx){
   txt(ttl,W-M,y+1,{b:1,s:ttl.length>10?15:20,c:ACC,a:'right'});txt(d.numero||'',W-M,y+8,{b:1,s:10,a:'right'});
   let ty=y+13;txt('Date : '+fmtDate(d.date),W-M,ty,{a:'right'});ty+=4.5;
   if(d.type==='facture'){txt('Échéance : '+fmtDate(d.echeance),W-M,ty,{a:'right'});ty+=4.5;}
+  const AQ=acquit(d),GR=[46,125,79];
+  if(AQ){const sub=acqTxt(AQ);p.setFont(FF,'normal');p.setFontSize(7.5);const bw=Math.max(34,p.getTextWidth(sub)+8);ty+=1;p.setDrawColor(...GR);p.setLineWidth(.6);p.roundedRect(W-M-bw,ty,bw,11,1.2,1.2);p.setLineWidth(.2);
+    txt('ACQUITTÉE',W-M-bw/2,ty+5,{b:1,s:11,c:GR,a:'center'});txt(sub,W-M-bw/2,ty+9,{s:7.5,c:GR,a:'center'});ty+=14;}
   if(d.type==='devis'){txt('Validité : '+fmtDate(d.validite),W-M,ty,{a:'right'});ty+=4.5;}
   y=Math.max(yy,ty)+6;
   const cx=110,cl=clLines(c);const ch=8+5+cl.length*4.2;
@@ -1638,10 +1652,12 @@ function buildPdf(d,fx){
   y+=2;const tx=118;
   rows.forEach(r=>{const lb=p.splitTextToSize(r[0],W-M-tx-28);lb.forEach((ln,i)=>txt(ln,tx,y+i*4,{c:r[2]?INK:MUT,b:r[2]?1:0}));txt(r[1],W-M,y,{a:'right',b:r[2]?1:0});y+=5+(lb.length-1)*4;});
   p.setDrawColor(...INK);p.setLineWidth(.4);p.line(tx,y-2,W-M,y-2);p.setLineWidth(.2);y+=3;
-  txt(d.type==='avoir'?'Total avoir TTC':SI?'Net à payer TTC':'Total TTC',tx,y,{b:1,s:11});txt(eur(d.type==='avoir'?-t.ttc:t.ttc),W-M,y,{b:1,s:11,a:'right'});y+=10;
+  txt(d.type==='avoir'?'Total avoir TTC':SI?(AQ?'Montant TTC':'Net à payer TTC'):'Total TTC',tx,y,{b:1,s:11});txt(eur(d.type==='avoir'?-t.ttc:t.ttc),W-M,y,{b:1,s:11,a:'right'});y+=10;
   if(SI){y-=4.5;txt('dont HT '+eur(t.ht)+(fr?'':' · '+t.tvas.map(x=>'TVA '+fmtTaux(x.taux)+' '+eur(x.montant)).join(' · ')),tx,y,{c:MUT,s:8});y+=7;}
+  if(AQ){y-=4;txt('Réglé '+acqTxt(AQ),tx,y,{c:GR,s:9});txt('- '+eur(t.ttc),W-M,y,{c:GR,s:9,a:'right'});y+=3;p.setDrawColor(...GR);p.setLineWidth(.4);p.line(tx,y,W-M,y);p.setLineWidth(.2);y+=5;
+    txt('Net à payer',tx,y,{b:1,s:11,c:GR});txt(eur(0),W-M,y,{b:1,s:11,c:GR,a:'right'});y+=10;}
   const adm=acompteDemande(d);if(adm){y-=4;txt(`Acompte à verser (${fmtNum(adm.pct,0)} %)`,tx,y,{b:1,s:9.5,c:ACC});txt(eur(adm.mt),W-M,y,{b:1,s:9.5,c:ACC,a:'right'});y+=8;}
-  if(d.type==='facture'&&d.lienPaiement){
+  if(d.type==='facture'&&d.lienPaiement&&!AQ){
     const url=d.lienPaiement;p.setFont(FF,'normal');p.setFontSize(9);const ul=p.splitTextToSize(url,W-2*M-8);const bh=4.2+ul.length*4.2+4;
     if(y+bh>280){p.addPage();y=20;}
     p.setDrawColor(...ACC);p.setLineDashPattern([1,1],0);p.roundedRect(M,y-4.5,W-2*M,bh,1.5,1.5);p.setLineDashPattern([],0);
@@ -1651,7 +1667,7 @@ function buildPdf(d,fx){
     /* the whole box is a clickable link to the payment page */
     try{p.link(M,y-4.5,W-2*M,bh,{url});}catch(e){}
     y+=bh+2;}
-  if(d.type==='facture'&&virLines(d,s).length){const vl=virLines(d,s);if(y+vl.length*4+8>280){p.addPage();y=20;}txt('Par virement',M,y,{b:1,s:8.5});y+=4;vl.forEach(x=>{txt(x,M,y,{s:8.5});y+=4;});y+=3;}
+  if(d.type==='facture'&&!AQ&&virLines(d,s).length){const vl=virLines(d,s);if(y+vl.length*4+8>280){p.addPage();y=20;}txt('Par virement',M,y,{b:1,s:8.5});y+=4;vl.forEach(x=>{txt(x,M,y,{s:8.5});y+=4;});y+=3;}
   if(d.notes){p.setFont(FF,'normal');p.setFontSize(9);p.setTextColor(...INK);const nl=p.splitTextToSize(d.notes,W-2*M);if(y+nl.length*4.2>280){p.addPage();y=20;}p.text(nl,M,y);y+=nl.length*4.2+4;}
   if(d.type==='devis'&&d.lienDevis){
     const url=d.lienDevis;p.setFont(FF,'normal');p.setFontSize(9);const ul=p.splitTextToSize(url,W-2*M-8);const bh=4.2+ul.length*4.2+4;
@@ -1747,7 +1763,7 @@ function fxXml(d){
 <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
 <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
 <rsm:ExchangedDocument><ram:ID>${xe(d.numero)}</ram:ID><ram:TypeCode>${type}</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">${fxD(d.date)}</udt:DateTimeString></ram:IssueDateTime>${notes.map(([x,code])=>`<ram:IncludedNote><ram:Content>${xe(x)}</ram:Content>${code?`<ram:SubjectCode>${code}</ram:SubjectCode>`:''}</ram:IncludedNote>`).join('')}</rsm:ExchangedDocument>
-<rsm:SupplyChainTradeTransaction>${lines.join('')}<ram:ApplicableHeaderTradeAgreement>${d.type==='facture'&&String(d.codeService||'').trim()?`<ram:BuyerReference>${xe(String(d.codeService).trim())}</ram:BuyerReference>`:''}${seller}${buyer}${String(d.engagement||'').trim()?`<ram:BuyerOrderReferencedDocument><ram:IssuerAssignedID>${xe(String(d.engagement).trim())}</ram:IssuerAssignedID></ram:BuyerOrderReferencedDocument>`:''}${devisRef?`<ram:ContractReferencedDocument><ram:IssuerAssignedID>${xe(devisRef)}</ram:IssuerAssignedID></ram:ContractReferencedDocument>`:''}</ram:ApplicableHeaderTradeAgreement><ram:ApplicableHeaderTradeDelivery>${d.evtDate?`<ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime><udt:DateTimeString format="102">${fxD(d.evtDate)}</udt:DateTimeString></ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent>`:''}</ram:ApplicableHeaderTradeDelivery><ram:ApplicableHeaderTradeSettlement>${d.type!=='avoir'?`<ram:PaymentReference>${xe(d.numero)}</ram:PaymentReference>`:''}<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>${pm}${taxes}${terms}<ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>${fxA(lineSum)}</ram:LineTotalAmount><ram:TaxBasisTotalAmount>${fxA(t.ht)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">${fxA(fr?0:t.tva)}</ram:TaxTotalAmount><ram:GrandTotalAmount>${fxA(t.ttc)}</ram:GrandTotalAmount><ram:DuePayableAmount>${fxA(t.ttc)}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation>${ref}</ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction>
+<rsm:SupplyChainTradeTransaction>${lines.join('')}<ram:ApplicableHeaderTradeAgreement>${d.type==='facture'&&String(d.codeService||'').trim()?`<ram:BuyerReference>${xe(String(d.codeService).trim())}</ram:BuyerReference>`:''}${seller}${buyer}${String(d.engagement||'').trim()?`<ram:BuyerOrderReferencedDocument><ram:IssuerAssignedID>${xe(String(d.engagement).trim())}</ram:IssuerAssignedID></ram:BuyerOrderReferencedDocument>`:''}${devisRef?`<ram:ContractReferencedDocument><ram:IssuerAssignedID>${xe(devisRef)}</ram:IssuerAssignedID></ram:ContractReferencedDocument>`:''}</ram:ApplicableHeaderTradeAgreement><ram:ApplicableHeaderTradeDelivery>${d.evtDate?`<ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime><udt:DateTimeString format="102">${fxD(d.evtDate)}</udt:DateTimeString></ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent>`:''}</ram:ApplicableHeaderTradeDelivery><ram:ApplicableHeaderTradeSettlement>${d.type!=='avoir'?`<ram:PaymentReference>${xe(d.numero)}</ram:PaymentReference>`:''}<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>${pm}${taxes}${terms}<ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>${fxA(lineSum)}</ram:LineTotalAmount><ram:TaxBasisTotalAmount>${fxA(t.ht)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">${fxA(fr?0:t.tva)}</ram:TaxTotalAmount><ram:GrandTotalAmount>${fxA(t.ttc)}</ram:GrandTotalAmount>${acquit(d)?`<ram:TotalPrepaidAmount>${fxA(t.ttc)}</ram:TotalPrepaidAmount><ram:DuePayableAmount>${fxA(0)}</ram:DuePayableAmount>`:`<ram:DuePayableAmount>${fxA(t.ttc)}</ram:DuePayableAmount>`}</ram:SpecifiedTradeSettlementHeaderMonetarySummation>${ref}</ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction>
 </rsm:CrossIndustryInvoice>`;
 }
 function fxXmp(m){
