@@ -816,6 +816,14 @@ document.addEventListener('drop',e=>{document.body.classList.remove('drag-on');i
   if($('#of-drop')){e.preventDefault();if(f)$('#of-drop').__set(f);else toast('Dépose un fichier PDF');return;}
   if(onFactures()){e.preventDefault();if(f)oldFactForm(f);else toast('Dépose un fichier PDF');}});
 /* ---------- ajout d'une ancienne facture (historique), avec son numéro d'origine ---------- */
+/* numéro tiré du nom du fichier : « Ref 00004 », « Facture_00004_2014-05-12 » → 4 (zéros de tête retirés, dates ignorées) */
+function numFromName(name){
+  const b=String(name).replace(/\.pdf$/i,'');
+  const lbl=b.match(/(?:ref|réf|facture|fact|fac|n°|no|num)[^0-9]{0,4}(\d{1,6})/i);if(lbl)return String(+lbl[1]);
+  const all=[...b.matchAll(/\d+/g)].map(m=>m[0]);
+  const pad=all.find(x=>/^0\d+$/.test(x)&&x.length<=6);if(pad)return String(+pad);
+  const ok=all.find(x=>x.length<=5&&!/^(19|20)\d\d$/.test(x));return ok?String(+ok):'';
+}
 function oldFactForm(initPdf){
   const cls=[...S.clients].sort((a,b)=>clientLabel(a).localeCompare(clientLabel(b),'fr'));
   let pdf=null,pdfUrl='';const L=[{designation:'',qte:1,pu:'',tva:8.5}];
@@ -858,8 +866,9 @@ function oldFactForm(initPdf){
     const setPdf=f=>{if(!(/\.pdf$/i.test(f.name)||f.type==='application/pdf')){toast('Choisis un fichier PDF');return;}if(f.size>20*1024*1024){toast('PDF trop lourd (20 Mo max)');return;}
         pdf=f;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=URL.createObjectURL(f);$('#of-pdfname',dl).textContent='✓ '+f.name;$('#of-drop',dl).classList.add('ok');
         $('#of-view',dl).innerHTML=`<iframe src="${pdfUrl}" title="PDF d'origine"></iframe><a class="btn sm" href="${pdfUrl}" target="_blank" rel="noopener">Ouvrir le PDF en grand</a>`;
-        const m=f.name.match(/(\d{1,6})(?!.*\d)/)||f.name.match(/(\d{1,6})/);if(m&&!$('#of-num',dl).value)$('#of-num',dl).value=String(+m[1]);};
+        const nb=numFromName(f.name);if(nb&&!$('#of-num',dl).value)$('#of-num',dl).value=nb;};
     $('#of-drop',dl).__set=setPdf;
+    $('#of-num',dl).addEventListener('blur',e=>{const v=e.target.value.trim();if(/^\d+$/.test(v))e.target.value=String(+v);});
     if(initPdf)setPdf(initPdf);
     dl.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
       if(a==='no'){if(pdfUrl)URL.revokeObjectURL(pdfUrl);closeModal();return;}
