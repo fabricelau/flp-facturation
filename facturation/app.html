@@ -813,9 +813,10 @@ window.addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const n=e.target.closest('[data-new]');if(n){const base=n.dataset.for?{clientId:n.dataset.for}:{};{const ac=n.dataset.for&&clientById(n.dataset.for);if(ac&&ac.archive)setArchive(ac,false).catch(()=>{});}if(n.dataset.new==='facture')chooseFacture(base);else openEditor(newDoc(n.dataset.new,base));}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-newavoir]'))avoirPicker();});
 document.addEventListener('click',e=>{if(e.target.closest('[data-oldfact]'))oldFactForm();});
+document.addEventListener('change',e=>{if(e.target.id!=='opt-oldfact')return;const hide=!e.target.checked;safe(()=>putSettings({...S.settings,cacherAnciennes:hide}),hide?'Bouton « Ancienne facture » masqué':'Bouton « Ancienne facture » affiché').catch(()=>{});});
 /* glisser-déposer un PDF sur l'onglet Factures : ouvre « Ancienne facture » avec ce PDF */
 const isPdfDrag=e=>e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files');
-const onFactures=()=>S.view==='factures'&&!$('#dialog[open]')&&$('#editor').hidden;
+const onFactures=()=>S.view==='factures'&&!S.settings.cacherAnciennes&&!$('#dialog[open]')&&$('#editor').hidden;
 document.addEventListener('dragover',e=>{if(!isPdfDrag(e))return;if(onFactures()||$('#of-drop')){e.preventDefault();document.body.classList.add('drag-on');}});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag-on');});
 document.addEventListener('drop',e=>{document.body.classList.remove('drag-on');if(!isPdfDrag(e))return;
@@ -1212,7 +1213,7 @@ function vDocs(which){
   const q=(S.search&&S.search[which])||'';
   const shownQ=q?shown.filter(d=>(d.numero+' '+(d.devisNumero||d.acompteDevisNumero||'')+' '+clientLabel(d.client||clientById(d.clientId))+' '+d.objet).toLowerCase().includes(q.toLowerCase())):shown;
   return `<div class="head sticky-head"><div><h1>${which==='devis'?'Devis':'Factures'}</h1><p>${which==='devis'?'Propositions envoyées à tes clients. Un devis accepté devient une facture en un clic.':'Factures et avoirs. Une facture émise est verrouillée : on la corrige avec un avoir.'}</p></div>
-    <div class="row">${all.some(d=>d.statut==='brouillon')?`<button class="btn danger" data-deldrafts="${which}">Supprimer les brouillons (${all.filter(d=>d.statut==='brouillon').length})</button>`:''}${which==='devis'?'':`<button class="btn" data-oldfact>+ Ancienne facture</button>`}<button class="btn primary" data-new="${which==='devis'?'devis':'facture'}">+ ${which==='devis'?'Nouveau devis':'Nouvelle facture'}</button></div></div>
+    <div class="row">${all.some(d=>d.statut==='brouillon')?`<button class="btn danger" data-deldrafts="${which}">Supprimer les brouillons (${all.filter(d=>d.statut==='brouillon').length})</button>`:''}${which==='devis'||S.settings.cacherAnciennes?'':`<button class="btn" data-oldfact>+ Ancienne facture</button>`}<button class="btn primary" data-new="${which==='devis'?'devis':'facture'}">+ ${which==='devis'?'Nouveau devis':'Nouvelle facture'}</button></div></div>
   <div class="row" style="justify-content:space-between"><div class="chips">${filters.map(([k,l])=>`<button class="chip ${cur===k?'on':''}" data-filter="${which}:${k}">${l}<span class="c">${all.filter(d=>match(d,k)).length}</span></button>`).join('')}</div>
     <input type="text" id="search-${which}" placeholder="Rechercher un client, un numéro…" value="${esc(q)}" style="max-width:280px"></div>
   <div class="panel"><div class="list">${listHead()}${shownQ.length?shownQ.map(docRow).join(''):`<div class="empty">Aucun document ici.</div>`}</div></div>`;
@@ -1320,6 +1321,9 @@ function vParams(){
     <span style="font-size:14px"><b>Sur iPhone</b> (avec Safari) : touche le bouton <b>Partager</b> (carré avec une flèche vers le haut), puis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</span>
     <span style="font-size:14px"><b>Sur Android</b> (avec Chrome) : touche le menu <b>⋮</b> en haut à droite, puis <b>« Installer l'application »</b> ou <b>« Ajouter à l'écran d'accueil »</b>.</span>`}
   </div></div>`:''}
+  <div class="panel"><div class="sec-title">Affichage</div><div class="body" style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px">
+    <label class="cond-opt"><input type="checkbox" id="opt-oldfact" ${S.settings.cacherAnciennes?'':'checked'}><span>Afficher le bouton <b>« + Ancienne facture »</b> dans l'onglet Factures (et le glisser-déposer de PDF sur la page)</span></label>
+  </div></div>
   ${HOSTED?`<div class="panel"><div class="sec-title">Notifications sur ton téléphone</div><div class="body" style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px" id="push-box">
     <span class="muted" style="font-size:14px">Reçois une alerte sur ton téléphone quand un client ouvre ou accepte un devis, même quand l'appli est fermée.</span>
     <label class="cond-opt"><input type="checkbox" id="nt-ouvert" ${S.settings.notifDevisOuvert===false?'':'checked'}><span>Un client <b>ouvre</b> son devis (au plus une alerte toutes les 12 h par devis)</span></label>
