@@ -822,16 +822,37 @@ let pdfjsP=null;
 function loadPdfJs(){return pdfjsP||(pdfjsP=new Promise((ok,ko)=>{if(window.pdfjsLib)return ok(window.pdfjsLib);const sc=document.createElement('script');sc.src=PDFJS+'pdf.min.js';
   sc.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(window.pdfjsLib);}catch(e){ko(e);}};sc.onerror=()=>{pdfjsP=null;ko(new Error('pdf.js'));};document.head.appendChild(sc);}));}
 async function pdfLines(file){
-  const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const out=[];
+  const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const out=[];out.rows=[];
   for(let n=1;n<=Math.min(doc.numPages,2);n++){const pg=await doc.getPage(n);const tc=await pg.getTextContent();const rows=[];
     for(const it of tc.items){const t=it.str;if(!t||!t.trim())continue;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<4.5);if(!r)rows.push(r={y,items:[]});r.items.push({x,w:it.width||0,t});}
-    rows.sort((a,b)=>b.y-a.y).forEach(r=>{const its=r.items.sort((a,b)=>a.x-b.x);let line='',end=null;
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>{const its=r.items.sort((a,b)=>a.x-b.x);if(n===1)out.rows.push(its);let line='',end=null;
       for(const i of its){line+=end==null?i.t:(i.x-end>12?'   ':(i.x-end>0.5&&!/\s$/.test(line)?' ':''))+i.t;end=i.x+i.w;}out.push(line.trim());});}
   return out;
 }
 const amt=v=>{const m=String(v).match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})*|\d+)[,.](\d{2})(?!\d)/);return m?+(m[1].replace(/[\s\u00a0\u202f.]/g,'')+'.'+m[2]):null;};
+/* client : sous « Client » (anciens modèles Word) ou à gauche de « FACTURE » (modèle 2015-2016) */
+function readClient(rows){
+  if(!rows||!rows.length)return null;const take=[];
+  const ci=rows.findIndex(r=>r.some(i=>/^client\s*:?$/i.test(i.t.trim())));
+  if(ci>=0){const cx=rows[ci].find(i=>/^client/i.test(i.t.trim())).x;
+    for(const r of rows.slice(ci+1,ci+9)){if(r.some(i=>/^(description|d[ée]signation)\b/i.test(i.t.trim())))break;
+      const its=r.filter(i=>Math.abs(i.x-cx)<25||(i.x>cx+5&&take.length&&r.some(j=>Math.abs(j.x-cx)<25)));if(its.length)take.push(its.map(i=>i.t.trim()).join(' '));}}
+  else{const fi=rows.findIndex(r=>r.some(i=>/^facture\b/i.test(i.t.trim())&&i.x>250));
+    if(fi>=0)for(const r of rows.slice(fi,fi+7)){const its=r.filter(i=>i.x<250);if(!its.length)break;const t=its.map(i=>i.t.trim()).join(' ');if(/^(d[ée]signation|montants)/i.test(t))break;take.push(t);}}
+  if(!take.length)return null;
+  const c={nom:take[0].replace(/\s+/g,' ').trim(),adresse:'',cp:'',ville:'',email:'',tel:''};const adr=[];
+  for(const l of take.slice(1)){let m;
+    if((m=l.match(/(?:mail|e-mail|email)\s*:?\s*(\S+@\S+)/i))||(m=l.match(/(\S+@\S+\.\w+)/))){c.email=m[1];continue;}
+    if((m=l.match(/^t[ée]l\.?\s*:?\s*(.+)$/i))){c.tel=m[1].trim();continue;}
+    if((m=l.match(/^(\d{5})\s*[-–]?\s*(.+)$/))&&!c.cp){c.cp=m[1];c.ville=m[2].trim();continue;}
+    if(/^(r[ée]union|france)$/i.test(l.trim()))continue;
+    if(!c.cp)adr.push(l.trim());}
+  c.adresse=adr.join(', ');
+  c.type=/\s(et|&)\s|^(m\.|mme|mr|monsieur|madame)\b/i.test(c.nom)?'part':'pro';
+  return c.nom.length>1?c:null;
+}
 function readFactInfo(lines){
-  const txt=lines.join('\n');const r={};
+  const txt=lines.join('\n');const r={};r.client=readClient(lines.rows);
   const n=txt.match(/R[ée]f(?:[ée]rence)?\.?\s*:?\s*(?:n°\s*)?(\d{1,6})\b/i)||txt.match(/Facture\s*(?:n°|no|num[ée]ro)\s*:?\s*(\d{1,6})\b/i);if(n)r.numero=String(+n[1]);
   const D='(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})';
   const iso=m=>{if(!m)return '';let[ ,d,mo,y]=m;y=+y<100?2000+ +y:+y;if(+mo<1||+mo>12||+d<1||+d>31||y<2000||y>2100)return '';return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;};
@@ -876,7 +897,8 @@ function oldFactForm(initPdf){
   let pdf=null,pdfUrl='';const L=[{designation:'',details:'',qte:1,pu:'',tva:8.5}];
   const lineRow=(l,i)=>`<div class="of-l" data-i="${i}"><input type="text" data-k="designation" placeholder="Désignation" value="${esc(l.designation)}"><input type="text" inputmode="decimal" data-k="qte" placeholder="Qté" value="${esc(l.qte)}"><input type="text" inputmode="decimal" data-k="pu" placeholder="PU HT" value="${esc(l.pu)}"><select data-k="tva">${TVA_RATES.map(t=>`<option value="${t}" ${+t===+l.tva?'selected':''}>${fmtTaux(t)}</option>`).join('')}</select><button class="btn ghost sm" data-a="dell" aria-label="Retirer la ligne" ${L.length<2?'disabled':''}>${ICON.x}</button><textarea data-k="details" rows="${Math.min(6,Math.max(1,String(l.details||'').split('\n').length))}" placeholder="Détails (facultatif)">${esc(l.details||'')}</textarea></div>`;
   const norm=v=>String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
-  const findCl=v=>{const n=norm(v);return n?cls.find(c=>norm(clientLabel(c))===n):null;};
+  const findCl=v=>{const n=norm(v);if(!n)return null;return cls.find(c=>norm(clientLabel(c))===n)||(n.length>3?cls.find(c=>{const k=norm(clientLabel(c));return k.length>3&&(k.includes(n)||n.includes(k));}):null);};
+  let pdfCl=null;
   const num=v=>+String(v||'').replace(/\s/g,'').replace(',','.')||0;
   const doc=dl=>{const n=String($('#of-num',dl).value||'').trim().replace(/^0+(?=\d)/,'');
     const date=$('#of-date',dl).value;const paid=$('#of-paid',dl).checked;
@@ -905,7 +927,7 @@ function oldFactForm(initPdf){
       $$('[data-pay]',dl).forEach(x=>x.hidden=!$('#of-paid',dl).checked);};
     drawL();drawT();
     const clInfo=()=>{const v=$('#of-clnom',dl).value.trim();const c=findCl(v);$('#of-newcl',dl).hidden=!v||!!c;
-      $('#of-clinfo',dl).innerHTML=!v?'Choisis un client existant, ou tape un nouveau nom : il sera créé.':c?`✓ Client existant${c.archive?' (archivé)':''}`:`<b>Nouveau client</b> : il sera créé et rangé dans les archives.`;};
+      $('#of-clinfo',dl).innerHTML=!v?'Choisis un client existant, ou tape un nouveau nom : il sera créé.':c?`✓ Client existant : <b>${esc(clientLabel(c))}</b>${c.archive?' (archivé)':''}`:`<b>Nouveau client</b> : il sera créé et rangé dans les archives${pdfCl&&norm(pdfCl.nom)===norm(v)&&(pdfCl.adresse||pdfCl.cp||pdfCl.email)?', avec l\'adresse lue dans le PDF':''}.`;};
     dl.addEventListener('input',e=>{if(e.target.id==='of-clnom')clInfo();const r=e.target.closest('.of-l');if(r&&e.target.dataset.k){L[+r.dataset.i][e.target.dataset.k]=e.target.value;}drawT();});
     dl.addEventListener('change',e=>{const r=e.target.closest('.of-l');if(r&&e.target.dataset.k){L[+r.dataset.i][e.target.dataset.k]=e.target.value;}
       if(e.target.id==='of-pdf'){const f=e.target.files&&e.target.files[0];if(f)setPdf(f);}
@@ -923,6 +945,7 @@ function oldFactForm(initPdf){
           if(blank&&r.items){L.length=0;r.items.forEach(x=>L.push({designation:x.designation,details:x.details.join('\n'),qte:x.qte,pu:fmtNum(x.pu),tva:okT(x.tva)}));drawL();got.push(r.items.length>1?r.items.length+' lignes':'description et montant');}
           else if(blank&&r.ht){L[0]={designation:r.designation||'Prestation',details:'',qte:1,pu:fmtNum(r.ht),tva:okT(null)};drawL();got.push('montant HT '+eur(r.ht));}
           if(r.designation&&!$('#of-obj',dl).value)$('#of-obj',dl).value=r.designation;
+          if(r.client&&!$('#of-clnom',dl).value.trim()){pdfCl=r.client;$('#of-clnom',dl).value=r.client.nom;const rb=$(`input[name=of-ct][value=${r.client.type}]`,dl);if(rb)rb.checked=true;clInfo();got.push('client '+r.client.nom);}
           drawT();
           const t=totals(doc(dl)).ttc;const chk=r.ttc!=null?(Math.abs(t-r.ttc)<0.02?` · total TTC ${eur(r.ttc)} ✓`:` · <b>total TTC du PDF : ${eur(r.ttc)}</b> (à vérifier)`):'';
           info.innerHTML=got.length?`<div class="banner info"><span>Lu dans le PDF : ${got.join(', ')}${chk}. Vérifie avant d'ajouter.</span></div>`:`<span class="muted">Le PDF n'a pas pu être lu automatiquement (scan ?). Remplis les champs à la main.</span>`;})
@@ -948,7 +971,7 @@ function oldFactForm(initPdf){
       b.disabled=true;
       try{
         let c=findCl(nom);
-        if(!c){c={id:uid(),nom,type:$('input[name=of-ct]:checked',dl).value,archive:true,archiveLe:new Date().toISOString()};await put('clients',c);}
+        if(!c){const pc=pdfCl&&norm(pdfCl.nom)===norm(nom)?pdfCl:{};c={id:uid(),nom,type:$('input[name=of-ct]:checked',dl).value,adresse:pc.adresse||'',cp:pc.cp||'',ville:pc.ville||'',email:pc.email||'',tel:pc.tel||'',archive:true,archiveLe:new Date().toISOString()};await put('clients',c);}
         const out={...d,id:uid(),clientId:c.id,client:snapshotClient(c),emisLe:new Date().toISOString(),import:{source:'Ancienne facture',fichier:pdf?pdf.name:'',ajoute:today()}};
         if(!out.paiement)delete out.paiement;
         await put('docs',out);
