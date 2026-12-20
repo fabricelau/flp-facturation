@@ -184,7 +184,7 @@ fieldset{border:0;margin:0;padding:0}
 .pp td{padding:6px 4px;border-bottom:1px solid var(--paper-line);vertical-align:top}
 .pp td small{display:block;color:var(--paper-muted)}
 .pp .r{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pp-tot{margin-left:auto;width:55%;margin-top:10px}.pp-acq{display:inline-block;margin-top:7px;border:2px solid #2e7d4f;color:#2e7d4f;font-weight:700;letter-spacing:.14em;padding:2px 9px;border-radius:4px;transform:rotate(-4deg);font-size:12px}.pp-acq small{display:block;letter-spacing:0;font-weight:600;font-size:9.5px}.pp-tot .acq{color:#2e7d4f}.pay-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;padding:0 18px 4px;align-items:start}.pay-grid .form{padding:0}.pay-grid .paper{aspect-ratio:auto;font-size:9.5px;padding:20px 18px}@media(max-width:700px){.pay-grid{grid-template-columns:1fr;padding:0 12px}}
+.pp-tot{margin-left:auto;width:55%;margin-top:10px}.pp-acq{display:inline-block;margin-top:7px;border:2px solid #2e7d4f;color:#2e7d4f;font-weight:700;letter-spacing:.14em;padding:2px 9px;border-radius:4px;transform:rotate(-4deg);font-size:12px}.pp-acq small{display:block;letter-spacing:0;font-weight:600;font-size:9.5px}.pp-tot .acq{color:#2e7d4f}.of-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:0 18px 4px;align-items:start}.of-grid .form{padding:0}.of-view{position:sticky;top:0;display:flex;flex-direction:column;gap:8px;min-height:200px;border:1px dashed var(--line);border-radius:10px;padding:10px;align-items:center;justify-content:center}.of-view iframe{width:100%;height:70vh;border:0;border-radius:6px;background:#fff}.of-l{display:grid;grid-template-columns:70px 1fr 90px 34px;gap:6px;margin-bottom:10px}.of-l [data-k=designation]{grid-column:1/-1}.side-actions .btn{white-space:normal;line-height:1.25;text-align:center}.of-tot{text-align:right}@media(max-width:700px){.of-grid{grid-template-columns:1fr;padding:0 12px}.of-view{position:static;order:-1}.of-view iframe{height:50vh}.of-l{grid-template-columns:60px 1fr 80px 34px}}.pay-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;padding:0 18px 4px;align-items:start}.pay-grid .form{padding:0}.pay-grid .paper{aspect-ratio:auto;font-size:9.5px;padding:20px 18px}@media(max-width:700px){.pay-grid{grid-template-columns:1fr;padding:0 12px}}
 .pp-tot div{display:flex;justify-content:space-between;padding:2px 4px}
 .pp-tot .g{border-top:1.5px solid var(--paper-ink);margin-top:4px;padding-top:5px;font-weight:600;font-size:13px}
 .pp-pay{margin-top:12px;padding:8px 10px;background:var(--paper);border:1px dashed var(--paper-accent);border-radius:4px;color:var(--paper-ink);word-break:break-all}
@@ -467,7 +467,7 @@ async function pjPanel(ed,d){
     $('#pj-in',box).addEventListener('change',async e=>{const files=[...e.target.files];for(const f of files){if(f.size>20*1024*1024){toast(`${f.name} : trop lourd (20 Mo max)`);continue;}
       toast(`Envoi de ${f.name}…`);const fd=new FormData();fd.append('doc',d.id);fd.append('f',f,f.name);
       try{const r=await fetch(G.rest+'pj_add',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':G.nonce},body:fd});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||(r.status===413?'Fichier trop lourd pour le serveur':'Envoi impossible'));items=j.items;draw(items);toast(`${f.name} ajouté`);}catch(err){toast(`${f.name} : ${err.message}`);}}});
-    $$('[data-pjdel]',box).forEach(b=>b.addEventListener('click',async()=>{if(!await confirmBox('Retirer ce document ?','Le client ne le verra plus sur le lien du devis.','Retirer',true))return;try{const j=await pushApi('pj_del',{doc:d.id,id:b.dataset.pjdel});draw(j.items);}catch(err){toast(err.message);}}));
+    $$('[data-pjdel]',box).forEach(b=>b.addEventListener('click',async()=>{if(!await confirmBox('Retirer ce document ?',d.type==='devis'?'Le client ne le verra plus sur le lien du devis.':'Le fichier sera supprimé.','Retirer',true))return;try{const j=await pushApi('pj_del',{doc:d.id,id:b.dataset.pjdel});draw(j.items);}catch(err){toast(err.message);}}));
   };
   try{const j=await pushApi('pj_list?doc='+encodeURIComponent(d.id));draw(j.items||[]);}catch(e){box.innerHTML=`<span class="muted">Indisponible (${esc(e.message)})</span>`;}
 }
@@ -805,6 +805,76 @@ function route(){const h=location.hash.slice(1);S.view=VIEWS.some(([k])=>k===h)?
 window.addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const n=e.target.closest('[data-new]');if(n){const base=n.dataset.for?{clientId:n.dataset.for}:{};{const ac=n.dataset.for&&clientById(n.dataset.for);if(ac&&ac.archive)setArchive(ac,false).catch(()=>{});}if(n.dataset.new==='facture')chooseFacture(base);else openEditor(newDoc(n.dataset.new,base));}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-newavoir]'))avoirPicker();});
+document.addEventListener('click',e=>{if(e.target.closest('[data-oldfact]'))oldFactForm();});
+/* ---------- ajout d'une ancienne facture (historique), avec son numéro d'origine ---------- */
+function oldFactForm(){
+  const cls=[...S.clients].sort((a,b)=>clientLabel(a).localeCompare(clientLabel(b),'fr'));
+  let pdf=null,pdfUrl='';const L=[{designation:'',qte:1,pu:'',tva:8.5}];
+  const lineRow=(l,i)=>`<div class="of-l" data-i="${i}"><input type="text" data-k="designation" placeholder="Désignation" value="${esc(l.designation)}"><input type="text" inputmode="decimal" data-k="qte" placeholder="Qté" value="${esc(l.qte)}"><input type="text" inputmode="decimal" data-k="pu" placeholder="PU HT" value="${esc(l.pu)}"><select data-k="tva">${TVA_RATES.map(t=>`<option value="${t}" ${+t===+l.tva?'selected':''}>${fmtTaux(t)}</option>`).join('')}</select><button class="btn ghost sm" data-a="dell" aria-label="Retirer la ligne" ${L.length<2?'disabled':''}>${ICON.x}</button></div>`;
+  const num=v=>+String(v||'').replace(/\s/g,'').replace(',','.')||0;
+  const doc=dl=>{const n=String($('#of-num',dl).value||'').trim().replace(/^0+(?=\d)/,'');
+    const date=$('#of-date',dl).value;const paid=$('#of-paid',dl).checked;
+    return {type:'facture',numero:n,seq:+n||0,date,echeance:date,objet:$('#of-obj',dl).value.trim(),saisie:'ht',
+      lignes:L.filter(l=>String(l.designation).trim()||num(l.pu)).map(l=>({id:uid(),designation:String(l.designation).trim(),details:'',qte:num(l.qte)||1,unite:'',pu:num(l.pu),tva:+l.tva})),
+      statut:paid?'payee':'emise',paiement:paid?{date:$('#of-pdate',dl).value||date,mode:$('#of-mode',dl).value}:undefined};};
+  openModal(`<div class="panel-h"><h2>Ajouter une ancienne facture</h2><button class="btn ghost sm" data-a="no" aria-label="Fermer">${ICON.x}</button></div>
+  <div class="of-grid"><div class="form" style="grid-template-columns:1fr 1fr">
+    <div class="field full"><label>PDF d'origine (facultatif)</label><label class="btn" style="cursor:pointer;justify-content:center">Choisir le PDF<input type="file" id="of-pdf" accept="application/pdf,.pdf" hidden></label><span class="hint" id="of-pdfname">Il s'affiche à côté pour recopier facilement, et il est gardé avec la facture.</span></div>
+    <div class="field"><label for="of-num">Numéro d'origine</label><input type="text" id="of-num" inputmode="numeric" placeholder="ex. 12"></div>
+    <div class="field"><label for="of-date">Date de la facture</label><input type="date" id="of-date"></div>
+    <div class="field full"><label for="of-cl">Client</label><select id="of-cl"><option value="">Choisir…</option><option value="__new">+ Nouveau client</option>${cls.map(c=>`<option value="${esc(c.id)}">${esc(clientLabel(c))}${c.archive?' (archivé)':''}</option>`).join('')}</select></div>
+    <div class="field full" id="of-newcl" hidden><input type="text" id="of-clnom" placeholder="Nom du nouveau client"><div class="row" style="margin-top:6px;gap:14px"><label class="row" style="gap:6px"><input type="radio" name="of-ct" value="pro" checked> Professionnel</label><label class="row" style="gap:6px"><input type="radio" name="of-ct" value="part"> Particulier</label></div><span class="hint">Il sera créé et rangé dans les clients archivés.</span></div>
+    <div class="field full"><label for="of-obj">Objet</label><input type="text" id="of-obj" placeholder="ex. Reportage photo mariage"></div>
+    <div class="field full"><label>Lignes</label><div id="of-lines"></div><button class="btn ghost sm" data-a="addl" style="align-self:flex-start;margin-top:4px">+ Ajouter une ligne</button></div>
+    <div class="field full"><div id="of-tot" class="of-tot"></div></div>
+    <div class="field full"><label class="row" style="gap:8px"><input type="checkbox" id="of-paid" checked> Facture payée</label></div>
+    <div class="field" data-pay><label for="of-pdate">Date du paiement</label><input type="date" id="of-pdate"></div>
+    <div class="field" data-pay><label for="of-mode">Mode</label><select id="of-mode">${MODES.map(m=>`<option>${m}</option>`).join('')}</select></div>
+    <div class="field full" id="of-err" hidden></div>
+  </div><div class="of-view" id="of-view"><div class="muted">Le PDF choisi s'affichera ici.</div></div></div>
+  <div class="foot"><button class="btn" data-a="no">Annuler</button><button class="btn primary" data-a="ok">Ajouter la facture</button></div>`,dl=>{
+    dl.classList.add('wide');
+    const drawL=()=>{$('#of-lines',dl).innerHTML=L.map(lineRow).join('');};
+    const drawT=()=>{const d=doc(dl);const t=totals(d);$('#of-tot',dl).innerHTML=`Total HT <b class="num">${eur(t.ht)}</b> · TVA <b class="num">${eur(t.tva)}</b> · <span style="font-size:15px">Total TTC <b class="num">${eur(t.ttc)}</b></span>`;
+      $$('[data-pay]',dl).forEach(x=>x.hidden=!$('#of-paid',dl).checked);};
+    drawL();drawT();
+    dl.addEventListener('input',e=>{const r=e.target.closest('.of-l');if(r&&e.target.dataset.k){L[+r.dataset.i][e.target.dataset.k]=e.target.value;}drawT();});
+    dl.addEventListener('change',e=>{const r=e.target.closest('.of-l');if(r&&e.target.dataset.k){L[+r.dataset.i][e.target.dataset.k]=e.target.value;}
+      if(e.target.id==='of-cl')$('#of-newcl',dl).hidden=e.target.value!=='__new';
+      if(e.target.id==='of-pdf'){const f=e.target.files&&e.target.files[0];if(!f)return;if(f.size>20*1024*1024){toast('PDF trop lourd (20 Mo max)');return;}
+        pdf=f;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=URL.createObjectURL(f);$('#of-pdfname',dl).textContent=f.name;
+        $('#of-view',dl).innerHTML=`<iframe src="${pdfUrl}" title="PDF d'origine"></iframe><a class="btn sm" href="${pdfUrl}" target="_blank" rel="noopener">Ouvrir le PDF en grand</a>`;
+        const m=f.name.match(/(\d{1,6})(?!.*\d)/)||f.name.match(/(\d{1,6})/);if(m&&!$('#of-num',dl).value)$('#of-num',dl).value=String(+m[1]);}
+      drawT();});
+    dl.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+      if(a==='no'){if(pdfUrl)URL.revokeObjectURL(pdfUrl);closeModal();return;}
+      if(a==='addl'){L.push({designation:'',qte:1,pu:'',tva:L[L.length-1].tva});drawL();return;}
+      if(a==='dell'){const i=+b.closest('.of-l').dataset.i;if(L.length>1){L.splice(i,1);drawL();drawT();}return;}
+      if(a!=='ok')return;
+      const d=doc(dl);const err=[];const box=$('#of-err',dl);
+      if(!/^\d{1,6}$/.test(d.numero)||!d.seq)err.push("Le numéro d'origine (chiffres uniquement).");
+      if(!d.date)err.push('La date de la facture.');
+      const clv=$('#of-cl',dl).value;const nom=$('#of-clnom',dl).value.trim();
+      if(!clv||(clv==='__new'&&!nom))err.push('Le client.');
+      if(!d.lignes.length||!(totals(d).ht>0))err.push('Au moins une ligne avec un montant.');
+      const dup=(S.allDocs||S.docs).find(x=>x.type==='facture'&&!x.test&&(String(x.numero).replace(/^0+(?=\d)/,'')===d.numero||(+x.seq===d.seq&&!/[^0-9]/.test(String(x.numero)))));
+      if(dup)err.push(`La facture n° ${d.numero} existe déjà (${clientLabel(dup.client||clientById(dup.clientId))}, ${fmtDate(dup.date)}).`);
+      if(err.length){box.hidden=false;box.innerHTML=`<div class="banner warn"><span>À compléter :<br>${err.map(esc).join('<br>')}</span></div>`;box.scrollIntoView({block:'nearest'});return;}
+      if(!await confirmBox(`Ajouter la facture n° ${d.numero} ?`,`Elle sera enregistrée avec son numéro d'origine, à la date du ${fmtDate(d.date)}, pour ${eur(totals(d).ttc)} TTC${d.statut==='payee'?', payée':', non payée'}. Comme toute facture émise, elle sera verrouillée.`,'Ajouter'))return;
+      b.disabled=true;
+      try{
+        let c=clv==='__new'?null:clientById(clv);
+        if(!c){c={id:uid(),nom,type:$('input[name=of-ct]:checked',dl).value,archive:true,archiveLe:new Date().toISOString()};await put('clients',c);}
+        const out={...d,id:uid(),clientId:c.id,client:snapshotClient(c),emisLe:new Date().toISOString(),import:{source:'Ancienne facture',fichier:pdf?pdf.name:'',ajoute:today()}};
+        if(!out.paiement)delete out.paiement;
+        await put('docs',out);
+        if(pdf&&HOSTED){const fd=new FormData();fd.append('doc',out.id);fd.append('f',pdf,pdf.name);
+          try{const r=await fetch(window.GPF.rest+'pj_add',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':window.GPF.nonce},body:fd});if(!r.ok)throw 0;}catch(x){toast("Facture ajoutée, mais le PDF d'origine n'a pas pu être joint");}}
+        if(pdfUrl)URL.revokeObjectURL(pdfUrl);closeModal();toast(`Facture n° ${out.numero} ajoutée`);render();
+      }catch(x){b.disabled=false;toast(x&&x.message?x.message:"La facture n'a pas pu être ajoutée");}
+    });
+  });
+}
 function makeAvoir(d){
   const av=newDoc('avoir',{clientId:d.clientId,objet:'Avoir sur facture '+d.numero,saisie:d.saisie||'ht',lignes:d.lignes.map(l=>({...l,id:uid()})),factureId:d.id,avoirDe:d.numero,nature:d.nature});
   openEditor(av);toast("Avoir prérempli avec toutes les lignes. Ajuste les montants si l'annulation est partielle.");
@@ -1010,7 +1080,7 @@ function vDocs(which){
   const q=(S.search&&S.search[which])||'';
   const shownQ=q?shown.filter(d=>(d.numero+' '+(d.devisNumero||d.acompteDevisNumero||'')+' '+clientLabel(d.client||clientById(d.clientId))+' '+d.objet).toLowerCase().includes(q.toLowerCase())):shown;
   return `<div class="head"><div><h1>${which==='devis'?'Devis':'Factures'}</h1><p>${which==='devis'?'Propositions envoyées à tes clients. Un devis accepté devient une facture en un clic.':'Factures et avoirs. Une facture émise est verrouillée : on la corrige avec un avoir.'}</p></div>
-    <div class="row">${all.some(d=>d.statut==='brouillon')?`<button class="btn danger" data-deldrafts="${which}">Supprimer les brouillons (${all.filter(d=>d.statut==='brouillon').length})</button>`:''}<button class="btn primary" data-new="${which==='devis'?'devis':'facture'}">+ ${which==='devis'?'Nouveau devis':'Nouvelle facture'}</button></div></div>
+    <div class="row">${all.some(d=>d.statut==='brouillon')?`<button class="btn danger" data-deldrafts="${which}">Supprimer les brouillons (${all.filter(d=>d.statut==='brouillon').length})</button>`:''}${which==='devis'?'':`<button class="btn" data-oldfact>+ Ancienne facture</button>`}<button class="btn primary" data-new="${which==='devis'?'devis':'facture'}">+ ${which==='devis'?'Nouveau devis':'Nouvelle facture'}</button></div></div>
   <div class="row" style="justify-content:space-between"><div class="chips">${filters.map(([k,l])=>`<button class="chip ${cur===k?'on':''}" data-filter="${which}:${k}">${l}<span class="c">${all.filter(d=>match(d,k)).length}</span></button>`).join('')}</div>
     <input type="text" id="search-${which}" placeholder="Rechercher un client, un numéro…" value="${esc(q)}" style="max-width:280px"></div>
   <div class="panel"><div class="list">${listHead()}${shownQ.length?shownQ.map(docRow).join(''):`<div class="empty">Aucun document ici.</div>`}</div></div>`;
@@ -1290,7 +1360,7 @@ function renderEditor(){
     <div class="row">${ro?'':`<button class="btn" id="ed-save">Enregistrer le brouillon</button><button class="btn primary" id="ed-emit">${d.type==='devis'?'Émettre le devis':d.type==='avoir'?"Émettre l'avoir":'Émettre la facture'}</button>`}</div></div>
     <div class="ed-body ${ro?'ro':''}" data-tab="${S.edTab}">
       ${ro?'':`<div class="ed-tabs seg" style="grid-column:1/-1;justify-self:start"><button data-tab="form" class="${S.edTab==='form'?'on':''}">Saisie</button><button data-tab="preview" class="${S.edTab==='preview'?'on':''}">Aperçu</button></div>`}
-      ${ro?`<div class="paper-wrap" style="position:static"><div class="paper long" id="paper"></div></div><div class="side-actions">${roActions(d)}${HOSTED&&d.type==='devis'&&!['refuse','annule'].includes(d.statut)?`<div class="panel" style="margin-top:12px"><div class="panel-h"><h2 style="font-size:16px">Documents joints</h2></div><div class="body" id="pj-box" style="padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px"><span class="muted">Chargement…</span></div><p class="muted" style="font-size:12px;margin:0 14px 12px">Visibles par le client sur le lien du devis.</p></div>`:''}</div>`
+      ${ro?`<div class="paper-wrap" style="position:static"><div class="paper long" id="paper"></div></div><div class="side-actions">${roActions(d)}${HOSTED&&d.type==='devis'&&!['refuse','annule'].includes(d.statut)?`<div class="panel" style="margin-top:12px"><div class="panel-h"><h2 style="font-size:16px">Documents joints</h2></div><div class="body" id="pj-box" style="padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px"><span class="muted">Chargement…</span></div><p class="muted" style="font-size:12px;margin:0 14px 12px">Visibles par le client sur le lien du devis.</p></div>`:HOSTED&&d.type==='facture'&&d.import&&d.import.source==='Ancienne facture'?`<div class="panel" style="margin-top:12px"><div class="panel-h"><h2 style="font-size:16px">PDF d'origine</h2></div><div class="body" id="pj-box" style="padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px"><span class="muted">Chargement…</span></div></div>`:''}</div>`
           :`<div class="ed-form">${formHtml(d)}</div><div class="paper-wrap"><div class="paper" id="paper"></div></div>`}
     </div>`;
   $('#ed-close').addEventListener('click',async()=>{if(!ro&&dirty()){if(!await confirmBox('Quitter sans enregistrer ?','Les modifications de ce brouillon seront perdues.','Quitter',true))return;}closeEditor();});
@@ -1432,7 +1502,7 @@ function roActions(d){
   const lastSend=(d.envois||[]).slice(-1)[0];
   if(acquit(d))main+=`<button class="btn primary" data-act="mailacq">Envoyer la facture acquittée par e-mail</button>${sentInfo(d,'acquittee')?`<span class="sent-note">✓ Facture acquittée envoyée ${esc(sentInfo(d,'acquittee'))}</span>`:''}`;
   main+=`${acquit(d)?'':`<button class="btn ${d.type==='devis'&&d.statut==='emis'?'primary':''}" data-act="mail">${sentInfo(d,'envoi')?'Renvoyer par e-mail':'Envoyer par e-mail'}</button>`}${sentInfo(d,'envoi')?`<span class="sent-note">✓ Envoyé ${esc(sentInfo(d,'envoi'))}</span>`:''}${d.type==='facture'&&(st==='emise'||st==='retard')?`<button class="btn ${st==='retard'?'primary':''}" data-act="relance">Envoyer une relance</button>`:''}${d.type==='devis'&&d.statut==='envoye'?`<button class="btn" data-act="relance">Relancer maintenant</button>`:''}${lastSend?`<span class="muted" style="font-size:12.5px">Dernier e-mail le ${fmtDate(lastSend.date)} (${lastSend.kind==='relance-auto'?'relance automatique':lastSend.kind==='relance'?'relance':'envoi'})</span>`:''}${(ri=>!ri?'':ri.done?`<span class="muted" style="font-size:12.5px">Relance envoyée le ${fmtDate(ri.done)}.</span>`:ri.noEmail?`<span class="muted" style="font-size:12.5px">Pas de relance automatique : ce client n'a pas d'adresse e-mail.</span>`:ri.expires||ri.past?'':`<span class="muted" style="font-size:12.5px">Sans réponse, relance automatique le ${fmtDate(ri.due)}.</span>`)(relanceInfo(d))}`;
-  const imp=d.import?`<div class="banner" style="font-size:13px"><span>Facture importée d'${esc(d.import.source||'Invoice2go')}. L'original est dans Documents › Factures Invoice2go.${d.import.notePaiement?'<br>Note : '+esc(d.import.notePaiement):''}</span></div>`:'';
+  const imp=d.import&&d.import.source==='Ancienne facture'?`<div class="banner" style="font-size:13px"><span>Ancienne facture ajoutée le ${fmtDate(d.import.ajoute)}${d.import.fichier?' : le PDF d\'origine est joint plus bas':''}.</span></div>`:d.import?`<div class="banner" style="font-size:13px"><span>Facture importée d'${esc(d.import.source||'Invoice2go')}. L'original est dans Documents › Factures Invoice2go.${d.import.notePaiement?'<br>Note : '+esc(d.import.notePaiement):''}</span></div>`:'';
   return `<div class="panel"><h3>Actions</h3>${imp}${info}${main}${acquit(d)?`<button class="btn" data-act="pdf">${ICON.dl} Télécharger la facture acquittée</button><button class="btn" data-act="pdfavant">${ICON.dl} Télécharger la facture avant paiement</button>`:`<button class="btn" data-act="pdf">${ICON.dl} Télécharger le PDF</button>`}<button class="btn ghost" data-act="dup">Dupliquer en nouveau brouillon</button>${S.dl?'':`<span class="hint muted" style="font-size:12.5px">Le téléchargement n'est pas disponible dans cette vue.</span>`}</div>
   ${HOSTED&&window.GPF.sumup&&d.type==='facture'&&(st==='emise'||st==='retard')?`<div class="panel"><h3>Paiement par carte</h3>${d.payToken?`<span class="muted" style="font-size:13px">Lien automatique, au bon montant. La facture passera en « Payée » toute seule après le paiement.</span><input type="text" readonly id="ro-paylink" value="${esc(d.lienPaiement)}"><button class="btn sm" data-act="copylink">Copier le lien</button>`:`<button class="btn sm" data-act="mklink">Créer le lien de paiement</button>`}</div>`:''}
   ${HOSTED&&window.GPF.quoteBase&&d.type==='devis'&&['emis','envoye'].includes(d.statut)?`<div class="panel"><h3>Signature en ligne</h3>${d.signToken?`<span class="muted" style="font-size:13px">Le client ouvre ce lien, lit le devis et clique sur « Accepter ». Le devis passe tout seul en « Accepté » et tu reçois un e-mail.</span><input type="text" readonly id="ro-signlink" value="${esc(d.lienDevis)}"><button class="btn sm" data-act="copysign">Copier le lien</button>`:`<button class="btn sm" data-act="mksign">Créer le lien de signature</button>`}</div>`:''}
