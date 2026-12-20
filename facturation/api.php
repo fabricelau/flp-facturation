@@ -84,7 +84,8 @@ switch ($action) {
     case 'delete': {
         $col = valid_col($in['col'] ?? ''); $id = valid_id($in['id'] ?? '');
         db_tx(function (array &$d) use ($col, $id) {
-            if ($col === 'docs' && locked_doc($d['docs'][$id] ?? null)) throw new RuntimeException('Une facture émise ne peut pas être supprimée (conservation obligatoire 10 ans).');
+            /* exception : une ancienne facture recopiée dans l'appli (import) peut être retirée pour être ressaisie ; l'original reste le PDF d'époque */
+            if ($col === 'docs' && locked_doc($d['docs'][$id] ?? null) && empty($d['docs'][$id]['import'])) throw new RuntimeException('Une facture émise ne peut pas être supprimée (conservation obligatoire 10 ans).');
             if (isset($d[$col][$id])) {
                 /* corbeille : gardé 30 jours */
                 $d['corbeille'] = array_values(array_filter((array)($d['corbeille'] ?? []), fn($x) => strtotime((string)($x['le'] ?? '')) > time() - 30 * 86400));
