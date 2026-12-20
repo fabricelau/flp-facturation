@@ -680,9 +680,11 @@ function totals(d){
   let tva=r2(tvas.reduce((s,x)=>s+x.montant,0));
   /* ancienne facture : on garde au centime près les totaux imprimés sur la facture d'origine (arrondis de l'ancien logiciel) */
   const o=d.totauxOrigine;
-  if(o&&tvas.length&&Math.abs(+o.ht-r2(ht))<=0.05&&Math.abs(+o.ttc-r2(ht+tva))<=0.05){
-    const dh=r2(+o.ht-r2(ht)),dt=r2((+o.ttc-+o.ht)-tva);const big=tvas.reduce((a,x)=>Math.abs(x.base)>Math.abs(a.base)?x:a,tvas[0]);
-    big.base=r2(big.base+dh);big.montant=r2(big.montant+dt);ht=+o.ht;tva=r2(+o.ttc-+o.ht);}
+  if(o&&tvas.length&&o.ttc!=null&&Math.abs(+o.ttc-r2(ht+tva))<=0.05){
+    /* le TTC de l'original fait foi ; le HT de l'original seulement s'il colle aux lignes (sinon remise ou lecture douteuse) */
+    const oh=o.ht!=null&&Math.abs(+o.ht-r2(ht))<=0.05?+o.ht:r2(ht);
+    const dh=r2(oh-r2(ht)),dt=r2((+o.ttc-oh)-tva);const big=tvas.reduce((a,x)=>Math.abs(x.base)>Math.abs(a.base)?x:a,tvas[0]);
+    big.base=r2(big.base+dh);big.montant=r2(big.montant+dt);ht=oh;tva=r2(+o.ttc-oh);}
   return {ht:r2(ht),tvas,tva,ttc:r2(ht+tva)};
 }
 const today=()=>isoLocal();
