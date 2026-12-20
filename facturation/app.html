@@ -917,6 +917,8 @@ function oldFactForm(initPdf){
     <div class="field"><label for="of-num">Numéro d'origine</label><input type="text" id="of-num" inputmode="numeric" placeholder="ex. 12"></div>
     <div class="field"><label for="of-date">Date de la facture</label><input type="date" id="of-date"></div>
     <div class="field full"><label for="of-clnom">Client</label><input type="text" id="of-clnom" list="of-cllist" autocomplete="off" placeholder="Tape le nom du client"><datalist id="of-cllist">${cls.map(c=>`<option value="${esc(clientLabel(c))}"></option>`).join('')}</datalist><span class="hint" id="of-clinfo">Choisis un client existant, ou tape un nouveau nom : il sera créé.</span></div>
+    <div class="field"><label for="of-clmail">E-mail du client</label><input type="email" id="of-clmail" placeholder="facultatif"></div>
+    <div class="field"><label for="of-cltel">Téléphone du client</label><input type="tel" id="of-cltel" placeholder="facultatif"></div>
     <div class="field full" id="of-newcl" hidden><div class="row" style="gap:14px"><label class="row" style="gap:6px"><input type="radio" name="of-ct" value="pro" checked> Professionnel</label><label class="row" style="gap:6px"><input type="radio" name="of-ct" value="part"> Particulier</label></div></div>
     <div class="field full"><label for="of-obj">Objet</label><input type="text" id="of-obj" placeholder="ex. Reportage photo mariage"></div>
     <div class="field full"><label>Lignes</label><div id="of-lines"></div><button class="btn ghost sm" data-a="addl" style="align-self:flex-start;margin-top:4px">+ Ajouter une ligne</button></div>
@@ -956,7 +958,7 @@ function oldFactForm(initPdf){
           if(blank&&r.items){L.length=0;r.items.forEach(x=>L.push({designation:x.designation,details:x.details.join('\n'),qte:x.qte,pu:fmtNum(x.pu),tva:okT(x.tva)}));drawL();got.push(r.items.length>1?r.items.length+' lignes':'description et montant');}
           else if(blank&&r.ht){L[0]={designation:r.designation||'Prestation',details:'',qte:1,pu:fmtNum(r.ht),tva:okT(null)};drawL();got.push('montant HT '+eur(r.ht));}
           if(r.designation&&!$('#of-obj',dl).value)$('#of-obj',dl).value=r.designation;
-          if(r.client&&!$('#of-clnom',dl).value.trim()){pdfCl=r.client;$('#of-clnom',dl).value=r.client.nom;const rb=$(`input[name=of-ct][value=${r.client.type}]`,dl);if(rb)rb.checked=true;clInfo();got.push('client '+r.client.nom);}
+          if(r.client&&!$('#of-clnom',dl).value.trim()){pdfCl=r.client;$('#of-clnom',dl).value=r.client.nom;if(r.client.email&&!$('#of-clmail',dl).value)$('#of-clmail',dl).value=r.client.email;if(r.client.tel&&!$('#of-cltel',dl).value)$('#of-cltel',dl).value=r.client.tel;const rb=$(`input[name=of-ct][value=${r.client.type}]`,dl);if(rb)rb.checked=true;clInfo();got.push('client '+r.client.nom);}
           if(r.ttc!=null&&!$('#of-ottc',dl).value){$('#of-ottc',dl).value=fmtNum(r.ttc);if(r.ht!=null)$('#of-oht',dl).value=fmtNum(r.ht);}
           drawT();
           const t=totals(doc(dl)).ttc;const chk=r.ttc!=null?(Math.abs(t-r.ttc)<0.02?` · total TTC ${eur(r.ttc)} ✓`:` · <b>total TTC du PDF : ${eur(r.ttc)}</b> (à vérifier)`):'';
@@ -984,7 +986,15 @@ function oldFactForm(initPdf){
       b.disabled=true;
       try{
         let c=findCl(nom);
-        if(!c){const pc=pdfCl&&norm(pdfCl.nom)===norm(nom)?pdfCl:{};c={id:uid(),nom,type:$('input[name=of-ct]:checked',dl).value,adresse:pc.adresse||'',cp:pc.cp||'',ville:pc.ville||'',email:pc.email||'',tel:pc.tel||'',archive:true,archiveLe:new Date().toISOString()};await put('clients',c);}
+        const cmail=$('#of-clmail',dl).value.trim(),ctel=$('#of-cltel',dl).value.trim();
+        if(cmail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cmail)){b.disabled=false;toast("L'e-mail du client n'est pas valide");return;}
+        if(c){/* client existant : on complète ce qui manque, sans rien écraser */
+          const x={...c};let ch=false;const known=[x.email,...(x.emails||[]).map(m=>m.email)].map(v=>String(v||'').toLowerCase());
+          if(cmail&&!known.includes(cmail.toLowerCase())){if(!x.email)x.email=cmail;else x.emails=[...(x.emails||[]),{nom:'',email:cmail}];ch=true;}
+          if(ctel&&!x.tel){x.tel=ctel;ch=true;}
+          const pc=pdfCl&&findCl(pdfCl.nom)===c?pdfCl:null;if(pc&&!x.adresse&&!x.cp&&(pc.adresse||pc.cp)){x.adresse=pc.adresse;x.cp=pc.cp;x.ville=pc.ville;ch=true;}
+          if(ch){await put('clients',x);c=x;}}
+        if(!c){const pc=pdfCl&&norm(pdfCl.nom)===norm(nom)?pdfCl:{};c={id:uid(),nom,type:$('input[name=of-ct]:checked',dl).value,adresse:pc.adresse||'',cp:pc.cp||'',ville:pc.ville||'',email:cmail,tel:ctel,archive:true,archiveLe:new Date().toISOString()};await put('clients',c);}
         const out={...d,id:uid(),clientId:c.id,client:snapshotClient(c),emisLe:new Date().toISOString(),import:{source:'Ancienne facture',fichier:pdf?pdf.name:'',ajoute:today()}};
         if(!out.paiement)delete out.paiement;if(!out.totauxOrigine)delete out.totauxOrigine;
         await put('docs',out);
