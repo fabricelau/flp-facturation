@@ -184,7 +184,7 @@ fieldset{border:0;margin:0;padding:0}
 .pp td{padding:6px 4px;border-bottom:1px solid var(--paper-line);vertical-align:top}
 .pp td small{display:block;color:var(--paper-muted)}
 .pp .r{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pp-tot{margin-left:auto;width:55%;margin-top:10px}.pp-acq{display:inline-block;margin-top:7px;border:2px solid #2e7d4f;color:#2e7d4f;font-weight:700;letter-spacing:.14em;padding:2px 9px;border-radius:4px;transform:rotate(-4deg);font-size:12px}.pp-acq small{display:block;letter-spacing:0;font-weight:600;font-size:9.5px}.pp-tot .acq{color:#2e7d4f}.of-drop{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;transition:.15s}.of-drop.ok{border-color:#2e7d4f;background:rgba(46,125,79,.06)}body.drag-on .of-drop{border-color:var(--accent,#c33);background:rgba(200,50,50,.06)}body.drag-on main{outline:3px dashed rgba(200,50,50,.5);outline-offset:-8px}.of-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:0 18px 4px;align-items:start}.of-grid .form{padding:0}.of-view{position:sticky;top:0;display:flex;flex-direction:column;gap:8px;min-height:200px;border:1px dashed var(--line);border-radius:10px;padding:10px;align-items:center;justify-content:center}.of-view iframe{width:100%;height:70vh;border:0;border-radius:6px;background:#fff}.of-l{display:grid;grid-template-columns:70px 1fr 90px 34px;gap:6px;margin-bottom:10px}.of-l [data-k=designation]{grid-column:1/-1}.side-actions .btn{white-space:normal;line-height:1.25;text-align:center}.of-tot{text-align:right}@media(max-width:700px){.of-grid{grid-template-columns:1fr;padding:0 12px}.of-view{position:static;order:-1}.of-view iframe{height:50vh}.of-l{grid-template-columns:60px 1fr 80px 34px}}.pay-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;padding:0 18px 4px;align-items:start}.pay-grid .form{padding:0}.pay-grid .paper{aspect-ratio:auto;font-size:9.5px;padding:20px 18px}@media(max-width:700px){.pay-grid{grid-template-columns:1fr;padding:0 12px}}
+.pp-tot{margin-left:auto;width:55%;margin-top:10px}.pp-acq{display:inline-block;margin-top:7px;border:2px solid #2e7d4f;color:#2e7d4f;font-weight:700;letter-spacing:.14em;padding:2px 9px;border-radius:4px;transform:rotate(-4deg);font-size:12px}.pp-acq small{display:block;letter-spacing:0;font-weight:600;font-size:9.5px}.pp-tot .acq{color:#2e7d4f}.of-drop{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;transition:.15s}.of-drop.ok{border-color:#2e7d4f;background:rgba(46,125,79,.06)}body.drag-on .of-drop{border-color:var(--accent,#c33);background:rgba(200,50,50,.06)}body.drag-on main{outline:3px dashed rgba(200,50,50,.5);outline-offset:-8px}.of-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:0 18px 4px;align-items:start}.of-grid .form{padding:0}.of-view{position:sticky;top:0;display:flex;flex-direction:column;gap:8px;min-height:200px;border:1px dashed var(--line);border-radius:10px;padding:10px;align-items:center;justify-content:center}.of-view iframe{width:100%;height:70vh;border:0;border-radius:6px;background:#fff}.of-l{display:grid;grid-template-columns:70px 1fr 90px 34px;gap:6px;margin-bottom:10px}.of-l [data-k=designation],.of-l [data-k=details]{grid-column:1/-1}.of-l [data-k=details]{font-size:13px;min-height:0;resize:vertical}.of-l{padding-bottom:8px;border-bottom:1px solid var(--line)}.side-actions .btn{white-space:normal;line-height:1.25;text-align:center}.of-tot{text-align:right}@media(max-width:700px){.of-grid{grid-template-columns:1fr;padding:0 12px}.of-view{position:static;order:-1}.of-view iframe{height:50vh}.of-l{grid-template-columns:60px 1fr 80px 34px}}.pay-grid{display:grid;grid-template-columns:240px 1fr;gap:16px;padding:0 18px 4px;align-items:start}.pay-grid .form{padding:0}.pay-grid .paper{aspect-ratio:auto;font-size:9.5px;padding:20px 18px}@media(max-width:700px){.pay-grid{grid-template-columns:1fr;padding:0 12px}}
 .pp-tot div{display:flex;justify-content:space-between;padding:2px 4px}
 .pp-tot .g{border-top:1.5px solid var(--paper-ink);margin-top:4px;padding-top:5px;font-weight:600;font-size:13px}
 .pp-pay{margin-top:12px;padding:8px 10px;background:var(--paper);border:1px dashed var(--paper-accent);border-radius:4px;color:var(--paper-ink);word-break:break-all}
@@ -816,6 +816,53 @@ document.addEventListener('drop',e=>{document.body.classList.remove('drag-on');i
   if($('#of-drop')){e.preventDefault();if(f)$('#of-drop').__set(f);else toast('Dépose un fichier PDF');return;}
   if(onFactures()){e.preventDefault();if(f)oldFactForm(f);else toast('Dépose un fichier PDF');}});
 /* ---------- ajout d'une ancienne facture (historique), avec son numéro d'origine ---------- */
+/* lecture du texte d'un ancien PDF de facture (pdf.js chargé à la demande) */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfjsP=null;
+function loadPdfJs(){return pdfjsP||(pdfjsP=new Promise((ok,ko)=>{if(window.pdfjsLib)return ok(window.pdfjsLib);const sc=document.createElement('script');sc.src=PDFJS+'pdf.min.js';
+  sc.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(window.pdfjsLib);}catch(e){ko(e);}};sc.onerror=()=>{pdfjsP=null;ko(new Error('pdf.js'));};document.head.appendChild(sc);}));}
+async function pdfLines(file){
+  const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const out=[];
+  for(let n=1;n<=Math.min(doc.numPages,2);n++){const pg=await doc.getPage(n);const tc=await pg.getTextContent();const rows=[];
+    for(const it of tc.items){const t=it.str;if(!t||!t.trim())continue;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<4.5);if(!r)rows.push(r={y,items:[]});r.items.push({x,w:it.width||0,t});}
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>{const its=r.items.sort((a,b)=>a.x-b.x);let line='',end=null;
+      for(const i of its){line+=end==null?i.t:(i.x-end>12?'   ':(i.x-end>0.5&&!/\s$/.test(line)?' ':''))+i.t;end=i.x+i.w;}out.push(line.trim());});}
+  return out;
+}
+const amt=v=>{const m=String(v).match(/(\d{1,3}(?:[\s\u00a0\u202f.]\d{3})*|\d+)[,.](\d{2})(?!\d)/);return m?+(m[1].replace(/[\s\u00a0\u202f.]/g,'')+'.'+m[2]):null;};
+function readFactInfo(lines){
+  const txt=lines.join('\n');const r={};
+  const n=txt.match(/R[ée]f(?:[ée]rence)?\.?\s*:?\s*(?:n°\s*)?(\d{1,6})\b/i)||txt.match(/Facture\s*(?:n°|no|num[ée]ro)\s*:?\s*(\d{1,6})\b/i);if(n)r.numero=String(+n[1]);
+  const D='(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})';
+  const iso=m=>{if(!m)return '';let[ ,d,mo,y]=m;y=+y<100?2000+ +y:+y;if(+mo<1||+mo>12||+d<1||+d>31||y<2000||y>2100)return '';return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;};
+  let dt=txt.match(new RegExp('Date(?:\\s+(?:de\\s+)?(?:la\\s+)?factur\\w*)?\\s*:?\\s*'+D,'i'));
+  r.date=iso(dt);
+  if(!r.date)for(const l of lines){if(/[ée]ch[ée]ance|valid|paiement|r[èe]glement|\ble\s*:/i.test(l))continue;const m=l.match(new RegExp(D));if(m&&iso(m)){r.date=iso(m);break;}}
+  for(const l of lines){
+    if(r.ttc==null&&/(net\s*[àa]\s*payer|total\s*t\.?t\.?c|montant\s*t\.?t\.?c)/i.test(l)){const v=amt(l.replace(/^.*?(net\s*[àa]\s*payer|total\s*t\.?t\.?c|montant\s*t\.?t\.?c)/i,''));if(v!=null)r.ttc=v;}
+    if(r.ht==null&&/(total|montant)\s*h\.?t/i.test(l)){const v=amt(l.replace(/^.*?(total|montant)\s*h\.?t\.?/i,''));if(v!=null)r.ht=v;}
+    if(r.taux==null){const t=l.match(/TVA\s*(?:[àa]\s*)?(\d{1,2}(?:[.,]\d{1,2})?)\s*%/i)||l.match(/(\d{1,2}[.,]\d{1,2})\s*%/);if(t)r.taux=+t[1].replace(',','.');}
+  }
+  if(/TVA\s*non\s*applicable|art\.?\s*293\s*B/i.test(txt))r.taux=0;
+  if(r.ht==null&&r.ttc!=null&&r.taux!=null)r.ht=Math.round(r.ttc/(1+r.taux/100)*100)/100;
+  /* lignes de la facture : bloc entre l'en-tête « Description / Désignation » et les totaux */
+  const hi=lines.findIndex(l=>/^\s*(description|d[ée]signation)\b/i.test(l));
+  if(hi>=0){const A='(\\d{1,3}(?:[ \\u00a0\\u202f.]\\d{3})*(?:[,.]\\d{2}))';
+    const reB=new RegExp('^(.*?)\\s{2,}(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%\\s{2,}'+A+'\\s{2,}(\\d+(?:[.,]\\d+)?)\\s{2,}'+A+'\\s*€?$');
+    const reA=new RegExp('^(.*?)\\s{2,}'+A+'\\s*€?$');
+    const items=[],pre=[];
+    for(const l0 of lines.slice(hi+1)){const l=l0.trim();if(!l)continue;
+      if(/(total|montant)\s*(h\.?t|t\.?t\.?c|tva)|net\s*[àa]\s*payer|conditions de r[èe]glement|afin de mettre|^tva\b|^sous-total/i.test(l))break;
+      let m=l.match(reB);if(m){items.push({designation:m[1].trim(),tva:+m[2].replace(',','.'),pu:amt(m[3]),qte:+m[4].replace(',','.')||1,details:[]});continue;}
+      m=l.match(reA);if(m&&m[1].trim()){items.push({designation:m[1].trim(),tva:r.taux,pu:amt(m[2]),qte:1,details:[]});continue;}
+      (items.length?items[items.length-1].details:pre).push(l.replace(/\s{2,}/g,' '));}
+    const sum=items.reduce((a,x)=>a+x.pu*x.qte,0);
+    if(items.length&&(r.ht==null||Math.abs(sum-r.ht)<0.05)){r.objet=pre[0]||items[0].designation;if(pre.length>1)items[0].details.unshift(...pre.slice(1));r.items=items;}
+    else if(pre.length||items.length){const all=[...pre,...items.flatMap(x=>[x.designation,...x.details])];r.objet=all[0];
+      if(r.ht!=null)r.items=[{designation:all[0],details:all.slice(1),pu:r.ht,qte:1,tva:r.taux}];}
+    r.designation=r.objet;}
+  return r;
+}
 /* numéro tiré du nom du fichier : « Ref 00004 », « Facture_00004_2014-05-12 » → 4 (zéros de tête retirés, dates ignorées) */
 function numFromName(name){
   const b=String(name).replace(/\.pdf$/i,'');
@@ -826,19 +873,19 @@ function numFromName(name){
 }
 function oldFactForm(initPdf){
   const cls=[...S.clients].sort((a,b)=>clientLabel(a).localeCompare(clientLabel(b),'fr'));
-  let pdf=null,pdfUrl='';const L=[{designation:'',qte:1,pu:'',tva:8.5}];
-  const lineRow=(l,i)=>`<div class="of-l" data-i="${i}"><input type="text" data-k="designation" placeholder="Désignation" value="${esc(l.designation)}"><input type="text" inputmode="decimal" data-k="qte" placeholder="Qté" value="${esc(l.qte)}"><input type="text" inputmode="decimal" data-k="pu" placeholder="PU HT" value="${esc(l.pu)}"><select data-k="tva">${TVA_RATES.map(t=>`<option value="${t}" ${+t===+l.tva?'selected':''}>${fmtTaux(t)}</option>`).join('')}</select><button class="btn ghost sm" data-a="dell" aria-label="Retirer la ligne" ${L.length<2?'disabled':''}>${ICON.x}</button></div>`;
+  let pdf=null,pdfUrl='';const L=[{designation:'',details:'',qte:1,pu:'',tva:8.5}];
+  const lineRow=(l,i)=>`<div class="of-l" data-i="${i}"><input type="text" data-k="designation" placeholder="Désignation" value="${esc(l.designation)}"><input type="text" inputmode="decimal" data-k="qte" placeholder="Qté" value="${esc(l.qte)}"><input type="text" inputmode="decimal" data-k="pu" placeholder="PU HT" value="${esc(l.pu)}"><select data-k="tva">${TVA_RATES.map(t=>`<option value="${t}" ${+t===+l.tva?'selected':''}>${fmtTaux(t)}</option>`).join('')}</select><button class="btn ghost sm" data-a="dell" aria-label="Retirer la ligne" ${L.length<2?'disabled':''}>${ICON.x}</button><textarea data-k="details" rows="${Math.min(6,Math.max(1,String(l.details||'').split('\n').length))}" placeholder="Détails (facultatif)">${esc(l.details||'')}</textarea></div>`;
   const norm=v=>String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
   const findCl=v=>{const n=norm(v);return n?cls.find(c=>norm(clientLabel(c))===n):null;};
   const num=v=>+String(v||'').replace(/\s/g,'').replace(',','.')||0;
   const doc=dl=>{const n=String($('#of-num',dl).value||'').trim().replace(/^0+(?=\d)/,'');
     const date=$('#of-date',dl).value;const paid=$('#of-paid',dl).checked;
     return {type:'facture',numero:n,seq:+n||0,date,echeance:date,objet:$('#of-obj',dl).value.trim(),saisie:'ht',
-      lignes:L.filter(l=>String(l.designation).trim()||num(l.pu)).map(l=>({id:uid(),designation:String(l.designation).trim(),details:'',qte:num(l.qte)||1,unite:'',pu:num(l.pu),tva:+l.tva})),
+      lignes:L.filter(l=>String(l.designation).trim()||num(l.pu)).map(l=>({id:uid(),designation:String(l.designation).trim(),details:String(l.details||'').trim(),qte:num(l.qte)||1,unite:'',pu:num(l.pu),tva:+l.tva})),
       statut:paid?'payee':'emise',paiement:paid?{date:$('#of-pdate',dl).value||date,mode:$('#of-mode',dl).value}:undefined};};
   openModal(`<div class="panel-h"><h2>Ajouter une ancienne facture</h2><button class="btn ghost sm" data-a="no" aria-label="Fermer">${ICON.x}</button></div>
   <div class="of-grid"><div class="form" style="grid-template-columns:1fr 1fr">
-    <div class="field full"><label>PDF d'origine (facultatif)</label><div class="of-drop" id="of-drop"><b>Glisse le PDF ici</b><span class="muted">ou</span><label class="btn sm" style="cursor:pointer">Choisir le PDF<input type="file" id="of-pdf" accept="application/pdf,.pdf" hidden></label></div><span class="hint" id="of-pdfname">Il s'affiche à côté pour recopier facilement, et il est gardé avec la facture.</span></div>
+    <div class="field full"><label>PDF d'origine (facultatif)</label><div class="of-drop" id="of-drop"><b>Glisse le PDF ici</b><span class="muted">ou</span><label class="btn sm" style="cursor:pointer">Choisir le PDF<input type="file" id="of-pdf" accept="application/pdf,.pdf" hidden></label></div><span class="hint" id="of-pdfname">Le numéro, la date et le montant sont lus dans le PDF ; il s'affiche à côté et reste joint à la facture.</span><div id="of-read" hidden style="margin-top:6px"></div></div>
     <div class="field"><label for="of-num">Numéro d'origine</label><input type="text" id="of-num" inputmode="numeric" placeholder="ex. 12"></div>
     <div class="field"><label for="of-date">Date de la facture</label><input type="date" id="of-date"></div>
     <div class="field full"><label for="of-clnom">Client</label><input type="text" id="of-clnom" list="of-cllist" autocomplete="off" placeholder="Tape le nom du client"><datalist id="of-cllist">${cls.map(c=>`<option value="${esc(clientLabel(c))}"></option>`).join('')}</datalist><span class="hint" id="of-clinfo">Choisis un client existant, ou tape un nouveau nom : il sera créé.</span></div>
@@ -866,13 +913,26 @@ function oldFactForm(initPdf){
     const setPdf=f=>{if(!(/\.pdf$/i.test(f.name)||f.type==='application/pdf')){toast('Choisis un fichier PDF');return;}if(f.size>20*1024*1024){toast('PDF trop lourd (20 Mo max)');return;}
         pdf=f;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=URL.createObjectURL(f);$('#of-pdfname',dl).textContent='✓ '+f.name;$('#of-drop',dl).classList.add('ok');
         $('#of-view',dl).innerHTML=`<iframe src="${pdfUrl}" title="PDF d'origine"></iframe><a class="btn sm" href="${pdfUrl}" target="_blank" rel="noopener">Ouvrir le PDF en grand</a>`;
-        const nb=numFromName(f.name);if(nb&&!$('#of-num',dl).value)$('#of-num',dl).value=nb;};
+        const nb=numFromName(f.name);if(nb&&!$('#of-num',dl).value)$('#of-num',dl).value=nb;
+        const info=$('#of-read',dl);info.hidden=false;info.innerHTML='<span class="muted">Lecture du PDF…</span>';
+        pdfLines(f).then(lines=>{if(pdf!==f)return;const r=readFactInfo(lines);const got=[];
+          if(r.numero){$('#of-num',dl).value=r.numero;got.push('n° '+r.numero);}
+          if(r.date){$('#of-date',dl).value=r.date;if(!$('#of-pdate',dl).value)$('#of-pdate',dl).value=r.date;got.push('date '+fmtDate(r.date));}
+          const blank=L.length===1&&!String(L[0].designation).trim()&&!num(L[0].pu);
+          const okT=t=>t!=null&&TVA_RATES.includes(+t)?+t:(r.taux!=null&&TVA_RATES.includes(r.taux)?r.taux:L[0].tva);
+          if(blank&&r.items){L.length=0;r.items.forEach(x=>L.push({designation:x.designation,details:x.details.join('\n'),qte:x.qte,pu:fmtNum(x.pu),tva:okT(x.tva)}));drawL();got.push(r.items.length>1?r.items.length+' lignes':'description et montant');}
+          else if(blank&&r.ht){L[0]={designation:r.designation||'Prestation',details:'',qte:1,pu:fmtNum(r.ht),tva:okT(null)};drawL();got.push('montant HT '+eur(r.ht));}
+          if(r.designation&&!$('#of-obj',dl).value)$('#of-obj',dl).value=r.designation;
+          drawT();
+          const t=totals(doc(dl)).ttc;const chk=r.ttc!=null?(Math.abs(t-r.ttc)<0.02?` · total TTC ${eur(r.ttc)} ✓`:` · <b>total TTC du PDF : ${eur(r.ttc)}</b> (à vérifier)`):'';
+          info.innerHTML=got.length?`<div class="banner info"><span>Lu dans le PDF : ${got.join(', ')}${chk}. Vérifie avant d'ajouter.</span></div>`:`<span class="muted">Le PDF n'a pas pu être lu automatiquement (scan ?). Remplis les champs à la main.</span>`;})
+        .catch(()=>{if(pdf===f)info.innerHTML=`<span class="muted">Lecture automatique indisponible. Remplis les champs à la main.</span>`;});};
     $('#of-drop',dl).__set=setPdf;
     $('#of-num',dl).addEventListener('blur',e=>{const v=e.target.value.trim();if(/^\d+$/.test(v))e.target.value=String(+v);});
     if(initPdf)setPdf(initPdf);
     dl.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
       if(a==='no'){if(pdfUrl)URL.revokeObjectURL(pdfUrl);closeModal();return;}
-      if(a==='addl'){L.push({designation:'',qte:1,pu:'',tva:L[L.length-1].tva});drawL();return;}
+      if(a==='addl'){L.push({designation:'',details:'',qte:1,pu:'',tva:L[L.length-1].tva});drawL();return;}
       if(a==='dell'){const i=+b.closest('.of-l').dataset.i;if(L.length>1){L.splice(i,1);drawL();drawT();}return;}
       if(a!=='ok')return;
       const d=doc(dl);const err=[];const box=$('#of-err',dl);
