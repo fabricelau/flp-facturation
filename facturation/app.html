@@ -677,7 +677,12 @@ function totals(d){
     /* deducted deposits keep the exact VAT already invoiced, so deposit + balance = quote total */
     if(!isTTC(d)&&l.acompteRef&&l.puTTC!=null)fixed[t]=(fixed[t]||0)+r2(lineTTC(l,d)-lht);else normBase[t]=(normBase[t]||0)+lht;}
   const tvas=Object.entries(parTaux).map(([t,b])=>({taux:+t,base:r2(b),montant:isTTC(d)?r2(ttcTaux[t]-b):r2(r2((normBase[t]||0)*(+t)/100)+(fixed[t]||0))})).sort((a,b)=>b.taux-a.taux);
-  const tva=r2(tvas.reduce((s,x)=>s+x.montant,0));
+  let tva=r2(tvas.reduce((s,x)=>s+x.montant,0));
+  /* ancienne facture : on garde au centime près les totaux imprimés sur la facture d'origine (arrondis de l'ancien logiciel) */
+  const o=d.totauxOrigine;
+  if(o&&tvas.length&&Math.abs(+o.ht-r2(ht))<=0.05&&Math.abs(+o.ttc-r2(ht+tva))<=0.05){
+    const dh=r2(+o.ht-r2(ht)),dt=r2((+o.ttc-+o.ht)-tva);const big=tvas.reduce((a,x)=>Math.abs(x.base)>Math.abs(a.base)?x:a,tvas[0]);
+    big.base=r2(big.base+dh);big.montant=r2(big.montant+dt);ht=+o.ht;tva=r2(+o.ttc-+o.ht);}
   return {ht:r2(ht),tvas,tva,ttc:r2(ht+tva)};
 }
 const today=()=>isoLocal();
@@ -904,7 +909,8 @@ function oldFactForm(initPdf){
     const date=$('#of-date',dl).value;const paid=$('#of-paid',dl).checked;
     return {type:'facture',numero:n,seq:+n||0,date,echeance:date,objet:$('#of-obj',dl).value.trim(),saisie:'ht',
       lignes:L.filter(l=>String(l.designation).trim()||num(l.pu)).map(l=>({id:uid(),designation:String(l.designation).trim(),details:String(l.details||'').trim(),qte:num(l.qte)||1,unite:'',pu:num(l.pu),tva:+l.tva})),
-      statut:paid?'payee':'emise',paiement:paid?{date:$('#of-pdate',dl).value||date,mode:$('#of-mode',dl).value}:undefined};};
+      statut:paid?'payee':'emise',paiement:paid?{date:$('#of-pdate',dl).value||date,mode:$('#of-mode',dl).value}:undefined,
+      totauxOrigine:num($('#of-ottc',dl).value)?{ht:num($('#of-oht',dl).value)||null,ttc:num($('#of-ottc',dl).value)}:undefined};};
   openModal(`<div class="panel-h"><h2>Ajouter une ancienne facture</h2><button class="btn ghost sm" data-a="no" aria-label="Fermer">${ICON.x}</button></div>
   <div class="of-grid"><div class="form" style="grid-template-columns:1fr 1fr">
     <div class="field full"><label>PDF d'origine (facultatif)</label><div class="of-drop" id="of-drop"><b>Glisse le PDF ici</b><span class="muted">ou</span><label class="btn sm" style="cursor:pointer">Choisir le PDF<input type="file" id="of-pdf" accept="application/pdf,.pdf" hidden></label></div><span class="hint" id="of-pdfname">Le numéro, la date et le montant sont lus dans le PDF ; il s'affiche à côté et reste joint à la facture.</span><div id="of-read" hidden style="margin-top:6px"></div></div>
@@ -915,6 +921,9 @@ function oldFactForm(initPdf){
     <div class="field full"><label for="of-obj">Objet</label><input type="text" id="of-obj" placeholder="ex. Reportage photo mariage"></div>
     <div class="field full"><label>Lignes</label><div id="of-lines"></div><button class="btn ghost sm" data-a="addl" style="align-self:flex-start;margin-top:4px">+ Ajouter une ligne</button></div>
     <div class="field full"><div id="of-tot" class="of-tot"></div></div>
+    <div class="field"><label for="of-oht">Total HT sur l'original</label><input type="text" id="of-oht" inputmode="decimal" placeholder="ex. 460,83"></div>
+    <div class="field"><label for="of-ottc">Total TTC sur l'original</label><input type="text" id="of-ottc" inputmode="decimal" placeholder="ex. 500,00"></div>
+    <div class="field full" style="margin-top:-6px"><span class="hint">Repris tels quels sur la facture, au centime près (lus dans le PDF ou à recopier).</span></div>
     <div class="field full"><label class="row" style="gap:8px"><input type="checkbox" id="of-paid" checked> Facture payée</label></div>
     <div class="field" data-pay><label for="of-pdate">Date du paiement</label><input type="date" id="of-pdate"></div>
     <div class="field" data-pay><label for="of-mode">Mode</label><select id="of-mode">${MODES.map(m=>`<option>${m}</option>`).join('')}</select></div>
@@ -923,7 +932,9 @@ function oldFactForm(initPdf){
   <div class="foot"><button class="btn" data-a="no">Annuler</button><button class="btn primary" data-a="ok">Ajouter la facture</button></div>`,dl=>{
     dl.classList.add('wide');
     const drawL=()=>{$('#of-lines',dl).innerHTML=L.map(lineRow).join('');};
-    const drawT=()=>{const d=doc(dl);const t=totals(d);$('#of-tot',dl).innerHTML=`Total HT <b class="num">${eur(t.ht)}</b> · TVA <b class="num">${eur(t.tva)}</b> · <span style="font-size:15px">Total TTC <b class="num">${eur(t.ttc)}</b></span>`;
+    const drawT=()=>{const d=doc(dl);if(d.totauxOrigine&&d.totauxOrigine.ht==null){const tt=totals({...d,totauxOrigine:null});d.totauxOrigine.ht=tt.ht;}const t0=totals({...d,totauxOrigine:null});const t=totals(d);
+      const o=d.totauxOrigine;const gap=o?r2(o.ttc-t0.ttc):0;
+      $('#of-tot',dl).innerHTML=`Total HT <b class="num">${eur(t.ht)}</b> · TVA <b class="num">${eur(t.tva)}</b> · <span style="font-size:15px">Total TTC <b class="num">${eur(t.ttc)}</b></span>${o?(Math.abs(gap)<0.005?' <span style="color:#2e7d4f">✓ identique à l\'original</span>':Math.abs(gap)<=0.05?`<br><span style="color:#2e7d4f">✓ ajusté au centime de l'original (${gap>0?'+':''}${fmtNum(gap)} € d'arrondi)</span>`:`<br><b style="color:var(--c-orange)">Écart de ${fmtNum(gap)} € avec le total de l'original : vérifie les lignes.</b>`):''}`;
       $$('[data-pay]',dl).forEach(x=>x.hidden=!$('#of-paid',dl).checked);};
     drawL();drawT();
     const clInfo=()=>{const v=$('#of-clnom',dl).value.trim();const c=findCl(v);$('#of-newcl',dl).hidden=!v||!!c;
@@ -946,6 +957,7 @@ function oldFactForm(initPdf){
           else if(blank&&r.ht){L[0]={designation:r.designation||'Prestation',details:'',qte:1,pu:fmtNum(r.ht),tva:okT(null)};drawL();got.push('montant HT '+eur(r.ht));}
           if(r.designation&&!$('#of-obj',dl).value)$('#of-obj',dl).value=r.designation;
           if(r.client&&!$('#of-clnom',dl).value.trim()){pdfCl=r.client;$('#of-clnom',dl).value=r.client.nom;const rb=$(`input[name=of-ct][value=${r.client.type}]`,dl);if(rb)rb.checked=true;clInfo();got.push('client '+r.client.nom);}
+          if(r.ttc!=null&&!$('#of-ottc',dl).value){$('#of-ottc',dl).value=fmtNum(r.ttc);if(r.ht!=null)$('#of-oht',dl).value=fmtNum(r.ht);}
           drawT();
           const t=totals(doc(dl)).ttc;const chk=r.ttc!=null?(Math.abs(t-r.ttc)<0.02?` · total TTC ${eur(r.ttc)} ✓`:` · <b>total TTC du PDF : ${eur(r.ttc)}</b> (à vérifier)`):'';
           info.innerHTML=got.length?`<div class="banner info"><span>Lu dans le PDF : ${got.join(', ')}${chk}. Vérifie avant d'ajouter.</span></div>`:`<span class="muted">Le PDF n'a pas pu être lu automatiquement (scan ?). Remplis les champs à la main.</span>`;})
@@ -964,6 +976,7 @@ function oldFactForm(initPdf){
       const nom=$('#of-clnom',dl).value.trim();
       if(!nom)err.push('Le client.');
       if(!d.lignes.length||!(totals(d).ht>0))err.push('Au moins une ligne avec un montant.');
+      if(d.totauxOrigine){if(d.totauxOrigine.ht==null)d.totauxOrigine.ht=totals({...d,totauxOrigine:null}).ht;const g=Math.abs(d.totauxOrigine.ttc-totals({...d,totauxOrigine:null}).ttc);if(g>0.05)err.push(`Le total TTC des lignes ne correspond pas au total de l'original (écart de ${fmtNum(g)} €).`);}
       const dup=(S.allDocs||S.docs).find(x=>x.type==='facture'&&!x.test&&(String(x.numero).replace(/^0+(?=\d)/,'')===d.numero||(+x.seq===d.seq&&!/[^0-9]/.test(String(x.numero)))));
       if(dup)err.push(`La facture n° ${d.numero} existe déjà (${clientLabel(dup.client||clientById(dup.clientId))}, ${fmtDate(dup.date)}).`);
       if(err.length){box.hidden=false;box.innerHTML=`<div class="banner warn"><span>À compléter :<br>${err.map(esc).join('<br>')}</span></div>`;box.scrollIntoView({block:'nearest'});return;}
@@ -973,7 +986,7 @@ function oldFactForm(initPdf){
         let c=findCl(nom);
         if(!c){const pc=pdfCl&&norm(pdfCl.nom)===norm(nom)?pdfCl:{};c={id:uid(),nom,type:$('input[name=of-ct]:checked',dl).value,adresse:pc.adresse||'',cp:pc.cp||'',ville:pc.ville||'',email:pc.email||'',tel:pc.tel||'',archive:true,archiveLe:new Date().toISOString()};await put('clients',c);}
         const out={...d,id:uid(),clientId:c.id,client:snapshotClient(c),emisLe:new Date().toISOString(),import:{source:'Ancienne facture',fichier:pdf?pdf.name:'',ajoute:today()}};
-        if(!out.paiement)delete out.paiement;
+        if(!out.paiement)delete out.paiement;if(!out.totauxOrigine)delete out.totauxOrigine;
         await put('docs',out);
         if(pdf&&HOSTED){const fd=new FormData();fd.append('doc',out.id);fd.append('f',pdf,pdf.name);
           try{const r=await fetch(window.GPF.rest+'pj_add',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':window.GPF.nonce},body:fd});if(!r.ok)throw 0;}catch(x){toast("Facture ajoutée, mais le PDF d'origine n'a pas pu être joint");}}
