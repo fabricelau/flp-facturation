@@ -38,7 +38,7 @@ function depot_paiement(string $mode): string {
 }
 
 /** Classe le PDF d'une facture payée dans Factures FLP. $dry = true : calcule la pièce sans rien écrire. */
-function depot_factures(array $d, string $pdf, array $conf, bool $dry = false): array {
+function depot_factures(array $d, string $pdf, array $conf, bool $dry = false, int $replace = 0): array {
     factures_load();
     $t = doc_totals($d, $conf);
     $client = (array)($d['client'] ?? []);
@@ -58,7 +58,41 @@ function depot_factures(array $d, string $pdf, array $conf, bool $dry = false): 
         'texte' => mb_substr(trim(($d['numero'] ?? '') . ' ' . ($client['nom'] ?? '') . ' ' . ($d['objet'] ?? '') . ' ' . $designations), 0, 20000),
         'source' => 'import', 'ext' => 'pdf', 'hash' => $hash, 'pages' => max(1, (int)preg_match_all('/\/Type\s*\/Page[^s]/', $pdf)),
     ];
+    if (($d['statut'] ?? '') !== 'payee') {   // facture émise, pas encore réglée
+        $fields['paiement'] = '';
+        $fields['note'] = mb_substr('Facture émise par la facturation' . (!empty($d['objet']) ? ' – ' . $d['objet'] : '') . '. Non payée' . (!empty($d['echeance']) ? ' (échéance le ' . fdate((string)$d['echeance']) . ')' : '') . '.', 0, 500);
+    }
     if ($dry) return $fields + ['dry' => true, 'dossier' => factures_dir()];
+
+    /* remplacement de la pièce déjà classée (ex. la facture vient d'être payée : version acquittée) */
+    if ($replace > 0) {
+        $tmp = tempnam(sys_get_temp_dir(), 'fac');
+        if ($tmp === false || file_put_contents($tmp, $pdf) === false) throw new RuntimeException('Écriture temporaire impossible.');
+        try {
+            $done = flp_write(function (&$dd) use ($fields, $tmp, $replace) {
+                foreach ($dd['items'] as $k => $x) {
+                    if ((int)$x['id'] !== $replace || !empty($x['trashed'])) continue;
+                    $keep = ['categorie' => $x['categorie'] ?? '', 'transmis' => $x['transmis'] ?? '', 'verifie' => $x['verifie'] ?? false];
+                    foreach ($fields as $f => $v) $x[$f] = $v;
+                    if ($keep['categorie'] !== '') $x['categorie'] = $keep['categorie'];   // catégorie choisie à la main dans Factures FLP
+                    $x['transmis'] = $keep['transmis']; $x['verifie'] = $keep['verifie'];
+                    $dest = flp_file_path($x);
+                    if (!copy($tmp, $dest)) throw new RuntimeException('Copie du PDF impossible dans Factures FLP.');
+                    @chmod($dest, 0600);
+                    if (function_exists('flp_make_thumb') && function_exists('flp_thumb_path')) {
+                        try { $x['thumb'] = (bool)flp_make_thumb($dest, flp_thumb_path((int)$x['id']), 'pdf'); } catch (Throwable $e) { }
+                    }
+                    $x['check'] = $x['societe'] === '' || $x['montant'] === null || $x['date'] === '' || $x['categorie'] === '';
+                    $x['modifie'] = date('c');
+                    $x['filename'] = flp_nice_name($x, $dd['items']);
+                    $dd['items'][$k] = $x;
+                    return $x;
+                }
+                return null;
+            });
+        } finally { @unlink($tmp); }
+        if ($done) return $done;   // sinon (pièce supprimée dans Factures FLP) : on la recrée
+    }
 
     foreach (flp_read()['items'] as $x) if (($x['hash'] ?? '') === $hash && empty($x['trashed'])) return $x;   // déjà classé
 

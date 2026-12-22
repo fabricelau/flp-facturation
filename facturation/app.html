@@ -524,7 +524,7 @@ const _pkFetch=window.fetch.bind(window);
 if(HOSTED){
   window.fetch=async(...a)=>{const r=await _pkFetch(...a);if(r.status===423){pkShowLock();}return r;};
   if(pkLS.get())_pkFetch(window.GPF.rest+'pk_mark',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':window.GPF.nonce,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
-  let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();return;}if(hid&&Date.now()-hid>55000)fetch(window.GPF.rest+'ping',{credentials:'same-origin'}).catch(()=>{});hid=0;});
+  let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();return;}if(hid&&Date.now()-hid>55000){fetch(window.GPF.rest+'ping',{credentials:'same-origin'}).catch(()=>{});setTimeout(()=>{try{syncFLP();}catch(e){}},5000);}hid=0;});
 }
 /* ---------- corbeille ---------- */
 async function trashPanel(v){
@@ -1058,8 +1058,9 @@ function dedAcompteForm(){
 }
 
 /* ---------- views ---------- */
+let _flpT=0;
 function render(){
-  renderNav();setTimeout(updBadge,0);
+  renderNav();setTimeout(updBadge,0);if(HOSTED&&S.mode!=='loading'&&!_flpT)_flpT=setTimeout(syncFLP,4000);
   const v=$('#view');
   if(S.mode==='loading'){v.innerHTML=`<div class="empty">Chargement de tes données…</div>`;return;}
   if(S.mode==='db'&&S.loaded.size<5){v.innerHTML=`<div class="empty">Chargement de tes données…</div>`;return;}
@@ -1344,6 +1345,9 @@ function vParams(){
   </div></div>
   <div class="panel"><div class="sec-title">Mode test</div><div class="body" style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px">
     <span class="muted" style="font-size:14px">Le mode test sert à essayer l'outil sans toucher à tes vrais documents ni à ta numérotation. ${(S.allDocs||[]).filter(d=>d.test).length} document${(S.allDocs||[]).filter(d=>d.test).length>1?'s':''} de test enregistré${(S.allDocs||[]).filter(d=>d.test).length>1?'s':''}.</span>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;flex-wrap:wrap">Envoyer automatiquement dans <b>Factures FLP › Émises</b> les factures datées à partir de
+      <select id="flp-depuis" style="width:auto">${(()=>{const v=flpDepuis();const ys=[...new Set((S.allDocs||S.docs).filter(d=>d.seq&&d.date).map(d=>d.date.slice(0,4)))].sort().reverse();if(!ys.includes(today().slice(0,4)))ys.unshift(today().slice(0,4));
+        return `<option value="" ${v===''?'selected':''}>Désactivé</option>`+ys.map(y=>`<option value="${y}-01-01" ${v===y+'-01-01'?'selected':''}>${y}</option>`).join('');})()}</select></label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="hide-test" ${S.settings.cacherTest?'checked':''} style="width:18px;height:18px"> Cacher le bouton « Mode test » du menu (il reste disponible ici)</label>
     <div class="row"><button class="btn" data-modetest="toggle">${S.settings.modeTest?'Quitter le mode test':'Passer en mode test'}</button>${(S.allDocs||[]).some(d=>d.test)?`<button class="btn danger" id="clear-test">Supprimer tous les documents de test</button>`:''}</div>
   </div></div>
@@ -1407,6 +1411,7 @@ function bindView(v){
       try{for(const d of t)await remove('docs',d.id);toast('Documents de test supprimés');}catch(e){toast('Certains documents n\'ont pas pu être supprimés. Réessaie.');}});
     $('#reset-all',v).addEventListener('click',resetAll);
     [['facture','debutFacture'],['avoir','debutAvoir']].forEach(([t,k])=>{const i=$('#p-'+k,v);if(i&&realIssued(t).length){i.disabled=true;i.title='Numérotation continue : le prochain numéro suit automatiquement le dernier émis.';i.value=Math.max(0,...realIssued(t).map(d=>+d.seq))+1;}});
+    const fd=$('#flp-depuis',v);if(fd)fd.addEventListener('change',async()=>{await safe(()=>putSettings({...S.settings,envoiFLPDepuis:fd.value}),fd.value?`Envoi automatique des factures depuis ${fd.value.slice(0,4)}`:'Envoi automatique désactivé');if(fd.value)setTimeout(syncFLP,800);});
     const ht=$('#hide-test',v);ht.addEventListener('change',()=>safe(()=>putSettings({...S.settings,cacherTest:ht.checked}),ht.checked?'Bouton du mode test caché':'Bouton du mode test affiché'));
     $$('[data-tpl]',v).forEach(b=>b.addEventListener('click',()=>tplEditor(b.dataset.tpl)));
     $('#export-zip',v).addEventListener('click',()=>exportZip($('#zip-month',v).value));
@@ -1611,6 +1616,7 @@ async function emit(){
   if(HOSTED&&window.GPF.sumup&&d.type==='facture'&&!d.payToken){d.payToken=payToken();d.lienPaiement=window.GPF.payBase+d.payToken+'/';}
   const out={...d,seq,numero,statut:d.type==='devis'?'emis':d.type==='facture'?'emise':'emis',client:snapshotClient(clientById(d.clientId)),emisLe:new Date().toISOString(),entreprise:(({logo,logoW,logoH,...r})=>r)(S.settings)};
   await safe(()=>put('docs',out),`${numero} émis`);
+  if(out.type==='facture')setTimeout(()=>depotFLP(out),300);
   if(d.type==='avoir'&&d.factureId){const f=S.docs.find(x=>x.id===d.factureId);if(f&&totals(out).ttc>=totals(f).ttc-0.01)await safe(()=>put('docs',{...f,statut:'avoiree',avoirNumero:numero}));}
   S.edit=JSON.parse(JSON.stringify(out));S.edTab='preview';renderEditor();
 }
@@ -1629,7 +1635,7 @@ function roActions(d){
   }
   if(d.type==='facture'){
     if(st==='emise'||st==='retard')main=`<button class="btn primary" data-act="paid">Marquer payée</button>`;
-    if(HOSTED&&!d.test&&d.statut==='payee')main+=`<button class="btn" data-act="depot" title="${d.depot?'Classée le '+fmtDate(String(d.depot.date||'').slice(0,10))+' dans Factures FLP':''}">${d.depot?'✓ Classée dans Factures FLP':'Classer dans Factures FLP'}</button>`;
+    if(HOSTED&&!d.test&&['emise','payee','avoiree'].includes(d.statut))main+=`<button class="btn" data-act="depot" title="${d.depot?'Envoyée le '+fmtDate(String(d.depot.date||'').slice(0,10))+' dans Factures FLP › Émises':''}">${d.depot&&d.depot.etat===flpEtat(d)?'✓ Dans Factures FLP':d.depot?'Mettre à jour dans Factures FLP':'Envoyer dans Factures FLP'}</button>`;
     if(d.statut!=='avoiree')main+=`<button class="btn" data-act="avoir">Créer un avoir</button>`;
   }
   const info=d.type==='facture'?`<dl class="kv">${soldeInfo(d)?`<dt>Total prestation TTC</dt><dd class="num">${eur(soldeInfo(d).presta.ttc)}</dd><dt>Acompte${soldeInfo(d).refs.length>1?'s':''} déduit${soldeInfo(d).refs.length>1?'s':''}</dt><dd class="num">− ${eur(soldeInfo(d).deduit)}</dd><dt><b>Net à payer TTC</b></dt><dd class="num"><b>${eur(t.ttc)}</b></dd>`:`<dt>Total TTC</dt><dd class="num">${eur(t.ttc)}</dd>`}${d.devisNumero||d.acompteDevisNumero?`<dt>Devis</dt><dd><button class="btn ghost sm num" data-act="godevis" style="padding:0 4px">n° ${esc(d.devisNumero||d.acompteDevisNumero)} →</button></dd>`:''}<dt>Échéance</dt><dd>${fmtDate(d.echeance)}</dd>${d.paiement?`<dt>Payée le</dt><dd>${fmtDate(d.paiement.date)}</dd><dt>Mode</dt><dd>${esc(d.paiement.mode)}</dd>`:''}${d.avoirNumero?`<dt>Avoir</dt><dd class="num">${esc(d.avoirNumero)}</dd>`:''}</dl>`
@@ -1659,7 +1665,7 @@ function bindRo(ed){
       await safe(async()=>{const r=await fetch(window.GPF.rest+'delete',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':window.GPF.nonce,'Content-Type':'application/json'},body:JSON.stringify({col:'docs',id:d.id})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||'Suppression impossible');},`Facture ${d.numero} supprimée`);location.reload();return;}
     if(a==='dup'){const n=newDoc(d.type==='avoir'?'facture':d.type,{...evtOf(d),clientId:d.clientId,objet:d.objet,saisie:d.saisie||'ht',lignes:d.lignes.map(l=>({...l,id:uid()})),notes:d.notes,nature:d.nature,...(d.type==='devis'&&Array.isArray(d.condsOff)?{condsOff:[...d.condsOff]}:{}),...(Array.isArray(d.condsOn)?{condsOn:[...d.condsOn]}:{})});openEditor(n);}
     if(a==='paid')payForm(d);
-    if(a==='depot'){if(d.depot&&!await confirmBox('Classer à nouveau ?',`Cette facture a déjà été classée dans Factures FLP le ${fmtDate(String(d.depot.date||'').slice(0,10))}. La classer à nouveau ajoutera une 2ᵉ pièce.`,'Classer à nouveau'))return;depotFLP(d,!!d.depot);}
+    if(a==='depot'){if(d.depot&&d.depot.etat===flpEtat(d)&&!await confirmBox('Renvoyer ?',`Cette facture est déjà dans Factures FLP (envoyée le ${fmtDate(String(d.depot.date||'').slice(0,10))}). La renvoyer remplacera la pièce par le PDF actuel, sans créer de doublon.`,'Renvoyer'))return;depotFLP(d,true);}
     if(a==='acompte')acompteForm(d);
     if(a==='cancelq'){
       if(issuedFromQuote(d).length){toast("Une facture a déjà été émise depuis ce devis : annule-la avec un avoir.");return;}
@@ -1722,16 +1728,33 @@ function acompteForm(d){
   });
 }
 /* Facture payée : son PDF est classé dans l'appli Factures FLP (dossier /factures du site) */
-async function depotFLP(d,force){
-  if(!HOSTED||d.test||d.type!=='facture'||d.statut!=='payee')return;
+/* ---------- envoi automatique des factures émises vers Factures FLP (/factures, onglet « Émises ») ---------- */
+const flpDepuis=()=>{const v=S.settings.envoiFLPDepuis;return v===undefined?'2026-01-01':String(v||'');};   // '' = désactivé
+const flpEtat=d=>[d.statut,(d.paiement&&d.paiement.date)||'',totals(d).ttc.toFixed(2)].join('|');
+const flpVoulu=d=>HOSTED&&!d.test&&d.type==='facture'&&d.seq&&['emise','payee','avoiree'].includes(d.statut)&&!!flpDepuis()&&(d.date||'')>=flpDepuis();
+async function depotFLP(d,force,silent){
+  if(!HOSTED||d.test||d.type!=='facture'||!['emise','payee','avoiree'].includes(d.statut))return false;
+  if(!force&&!flpVoulu(d))return false;
   try{
-    toast('Classement du PDF dans Factures FLP…');
+    if(!silent)toast('Envoi dans Factures FLP…');
     const content=await blobToB64(await makePdf(d));
-    const r=await fetch(window.GPF.rest+'depot',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':window.GPF.nonce,'Content-Type':'application/json'},body:JSON.stringify({id:d.id,content,force:!!force})});
+    const r=await fetch(window.GPF.rest+'depot',{method:'POST',credentials:'same-origin',headers:{'X-CSRF':window.GPF.nonce,'Content-Type':'application/json'},body:JSON.stringify({id:d.id,content,force:!!force,etat:flpEtat(d)})});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||('erreur '+r.status));
-    const dep=j.depot||null;if(dep){const x=(S.allDocs||[]).find(y=>y.id===d.id);if(x)x.depot=dep;if(S.edit&&S.edit.id===d.id){S.edit.depot=dep;if(!$('#editor').hidden)renderEditor();}}
-    toast(j.deja?'Déjà classée dans Factures FLP':'PDF classé dans Factures FLP'+(dep&&dep.fichier?' : '+dep.fichier:''));
-  }catch(e){console.error(e);toast("Le PDF n'a pas pu être classé dans Factures FLP ("+(e.message||'erreur')+"). Réessaie avec le bouton « Classer dans Factures FLP ».");}
+    const dep=j.depot||null;if(dep){for(const x of [(S.allDocs||[]).find(y=>y.id===d.id),S.docs.find(y=>y.id===d.id)])if(x)x.depot=dep;if(S.edit&&S.edit.id===d.id){S.edit.depot=dep;if(!$('#editor').hidden)renderEditor();}}
+    if(!silent)toast(j.deja?'Déjà à jour dans Factures FLP':'Facture envoyée dans Factures FLP › Émises');
+    return true;
+  }catch(e){console.error(e);if(!silent)toast("La facture n'a pas pu être envoyée dans Factures FLP ("+(e.message||'erreur')+"). Réessaie avec le bouton « Envoyer dans Factures FLP ».");return false;}
+}
+/* rattrapage : à l'ouverture, envoie ce qui manque ou a changé (paiement, montant…) */
+let _flpRun=false;
+async function syncFLP(){
+  if(_flpRun||!HOSTED||!S.docs||!S.docs.length)return;_flpRun=true;
+  try{
+    const todo=(S.allDocs||S.docs).filter(d=>flpVoulu(d)&&(!d.depot||!d.depot.id||d.depot.etat!==flpEtat(d))).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    if(!todo.length)return;let ok=0;
+    for(const d of todo){if(await depotFLP(d,false,true))ok++;}
+    if(ok)toast(`${ok} facture${ok>1?'s':''} envoyée${ok>1?'s':''} dans Factures FLP › Émises`);
+  }finally{_flpRun=false;}
 }
 /* facture acquittée : réglée en totalité, net à payer 0 € */
 const acquit=d=>d&&!d._avant&&d.type==='facture'&&d.statut==='payee'&&d.paiement&&d.paiement.date?d.paiement:null;

@@ -239,15 +239,17 @@ switch ($action) {
         $dry = !empty($in['dry']);
         if (!$dry) {
             if (!empty($d['test'])) fail('Les documents de test ne sont pas classés dans Factures FLP.');
-            if (($d['statut'] ?? '') !== 'payee') fail("La facture n'est pas encore marquée payée.");
-            if (!empty($d['depot']['id']) && empty($in['force'])) out(['ok' => true, 'deja' => true, 'depot' => $d['depot']]);
+            if (!in_array($d['statut'] ?? '', ['emise', 'payee', 'avoiree'], true)) fail("Cette facture n'est pas émise.");
+            $etat = (string)($in['etat'] ?? '');
+            if (!empty($d['depot']['id']) && empty($in['force']) && ($etat === '' || ($d['depot']['etat'] ?? '') === $etat)) out(['ok' => true, 'deja' => true, 'depot' => $d['depot']]);
         }
         $pdf = base64_decode(preg_replace('/\s+/', '', (string)($in['content'] ?? '')), true);
         if ($pdf === false || strncmp($pdf, '%PDF', 4) !== 0) fail('PDF invalide.');
         if (strlen($pdf) > 40 * 1048576) fail('PDF trop volumineux.');
-        $item = depot_factures($d + ['id' => $id], $pdf, $data0['config']['entreprise'] ?? [], $dry);
+        $replace = (!$dry && !empty($d['depot']['id']) && empty($in['nouveau'])) ? (int)$d['depot']['id'] : 0;
+        $item = depot_factures($d + ['id' => $id], $pdf, $data0['config']['entreprise'] ?? [], $dry, $replace);
         if ($dry) out(['ok' => true, 'dry' => $item]);
-        $dep = ['id' => (int)$item['id'], 'date' => date('c'), 'fichier' => (string)($item['filename'] ?? '')];
+        $dep = ['id' => (int)$item['id'], 'date' => date('c'), 'fichier' => (string)($item['filename'] ?? ''), 'etat' => (string)($in['etat'] ?? ''), 'statut' => (string)($d['statut'] ?? '')];
         db_tx(function (array &$all) use ($id, $dep) { if (isset($all['docs'][$id])) $all['docs'][$id]['depot'] = $dep; });
         $json = (string)json_encode(['ok' => true, 'depot' => $dep, 'version' => db_read()['version']], JSON_UNESCAPED_UNICODE);
         ignore_user_abort(true); @set_time_limit(120);
