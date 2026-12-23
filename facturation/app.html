@@ -1148,7 +1148,7 @@ function vTableau(){
       <div class="todo">${todo.length?todo.map(x=>`<button data-open="${x.d.id}"><span class="t"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></span>${pill(x.d)}</button>`).join(''):`<div class="empty">Rien à traiter. Tout est à jour.</div>`}</div></div>
   </div>
   <div class="cols2">
-    <div class="panel"><div class="panel-h" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>${caTitle()}</h2>${caScopeSel()}</div><div class="ca-body" style="padding:12px 16px 8px">${caChart()}</div></div>
+    <div class="panel"><div class="panel-h" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>${caTitle()}</h2><div class="row" style="gap:8px">${caModeSel()}${caScopeSel()}</div></div><div class="ca-body" style="padding:12px 16px 8px">${caChart()}</div></div>
     <div class="panel"><div class="panel-h"><h2>Prestations les plus vendues en ${new Date().getFullYear()}</h2></div>${topPrestations()}</div>
   </div>
   <div class="cols2">${topClients()}${caTypes()}</div>
@@ -2207,7 +2207,7 @@ function vClientDetail(c){
 }
 
 /* ---------- charts ---------- */
-/* CA TTC par mois ou par année ; scope : '12' (12 derniers mois), 'AAAA' (une année), 'all' (toutes les années) */
+/* CA (HT ou TTC au choix) par mois ou par année ; scope : '12' (12 derniers mois), 'AAAA' (une année), 'all' (toutes les années) */
 const MOIS_C=['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'];
 function caDocs(){return (S.allDocs||S.docs).filter(d=>d.seq&&!d.test&&(d.type==='facture'||d.type==='avoir')&&d.date);}
 function caYearsList(){return [...new Set(caDocs().map(d=>d.date.slice(0,4)))].sort();}
@@ -2217,27 +2217,31 @@ function caSeries(scope){
   else if(/^\d{4}$/.test(scope||'')){keys=Array.from({length:12},(_,i)=>scope+'-'+String(i+1).padStart(2,'0'));len=7;}
   else{keys=[];for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);keys.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));}len=7;}
   const v=Object.fromEntries(keys.map(m=>[m,0]));
-  caDocs().forEach(d=>{const m=d.date.slice(0,len);if(m in v)v[m]+=(d.type==='avoir'?-1:1)*totals(d).ttc;});
+  caDocs().forEach(d=>{const m=d.date.slice(0,len);if(m in v)v[m]+=(d.type==='avoir'?-1:1)*totals(d)[caMode()];});
   return keys.map(m=>({m,v:r2(v[m]),label:len===4?m:MOIS_C[+m.slice(5)-1],full:len===4?'Année '+m:MOIS[+m.slice(5)-1]+' '+m.slice(0,4),cur:m===(len===4?cy:cm)}));
 }
+function caMode(){if(!S.caMode){try{S.caMode=localStorage.getItem('flp_ca_mode')||'ttc';}catch(e){S.caMode='ttc';}}return S.caMode==='ht'?'ht':'ttc';}
+const caLbl=()=>caMode()==='ht'?'HT':'TTC';
+function caModeSel(){const m=caMode();return `<div class="seg ca-mode" role="group" aria-label="Montants HT ou TTC"><button class="btn sm ${m==='ht'?'primary':''}" data-camode="ht">HT</button><button class="btn sm ${m==='ttc'?'primary':''}" data-camode="ttc">TTC</button></div>`;}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-camode]');if(!b)return;S.caMode=b.dataset.camode;try{localStorage.setItem('flp_ca_mode',S.caMode);}catch(x){}const p=b.closest('.panel');if(p){p.querySelector('h2').textContent=caTitle();p.querySelector('.ca-mode').outerHTML=caModeSel();p.querySelector('.ca-body').innerHTML=caChart();}});
 function caScopeSel(){const sc=S.caScope||'12';const ys=caYearsList().slice().reverse();const cy=String(new Date().getFullYear());if(!ys.includes(cy))ys.unshift(cy);
   return `<select id="ca-scope" aria-label="Période du graphique" style="width:auto;font-size:13px;padding:4px 8px">
     <option value="12" ${sc==='12'?'selected':''}>12 derniers mois</option>${ys.map(y=>`<option value="${y}" ${sc===y?'selected':''}>${y}</option>`).join('')}<option value="all" ${sc==='all'?'selected':''}>Toutes les années</option></select>`;}
-function caTitle(){const sc=S.caScope||'12';return sc==='all'?"Chiffre d'affaires TTC par année":/^\d{4}$/.test(sc)?`Chiffre d'affaires TTC ${sc}, mois par mois`:"Chiffre d'affaires TTC, 12 derniers mois";}
+function caTitle(){const sc=S.caScope||'12';return sc==='all'?`Chiffre d'affaires ${caLbl()} par année`:/^\d{4}$/.test(sc)?`Chiffre d'affaires ${caLbl()} ${sc}, mois par mois`:`Chiffre d'affaires ${caLbl()}, 12 derniers mois`;}
 document.addEventListener('change',e=>{if(e.target.id==='ca-scope'){S.caScope=e.target.value;const p=e.target.closest('.panel');if(p){p.querySelector('h2').textContent=caTitle();p.querySelector('.ca-body').innerHTML=caChart();}}});
 function caChart(){
   const sc=S.caScope||'12';const data=caSeries(sc);const max=Math.max(...data.map(x=>x.v),0);const tot=r2(data.reduce((a,x)=>a+x.v,0));
-  const totLine=`<div class="ca-tot"><span class="muted">${sc==='all'?`Total ${data[0].m}–${data[data.length-1].m}`:/^\d{4}$/.test(sc)?`Total ${sc}`:'Total 12 derniers mois'}</span> <b class="num">${eur(tot)} TTC</b>${/^\d{4}$/.test(sc)?(()=>{const p=caSeries(String(+sc-1)).reduce((a,x)=>a+x.v,0);return p>0?` <span class="muted">· ${sc-1} : ${eur(r2(p))}</span>`:'';})():''}${sc==='all'&&data.some(x=>x.v>0)?` <span class="muted">· moyenne ${eur(r2(tot/data.filter(x=>x.v>0).length))} / an</span>`:''}</div>`;
+  const totLine=`<div class="ca-tot"><span class="muted">${sc==='all'?`Total ${data[0].m}–${data[data.length-1].m}`:/^\d{4}$/.test(sc)?`Total ${sc}`:'Total 12 derniers mois'}</span> <b class="num">${eur(tot)} ${caLbl()}</b>${/^\d{4}$/.test(sc)?(()=>{const p=caSeries(String(+sc-1)).reduce((a,x)=>a+x.v,0);return p>0?` <span class="muted">· ${sc-1} : ${eur(r2(p))}</span>`:'';})():''}${sc==='all'&&data.some(x=>x.v>0)?` <span class="muted">· moyenne ${eur(r2(tot/data.filter(x=>x.v>0).length))} / an</span>`:''}</div>`;
   if(max<=0)return totLine+`<div class="empty" style="padding:24px 0">Aucune facture sur cette période.</div>`;
   const step=[50,100,200,250,500,1000,2000,2500,5000,10000,20000,25000,50000,100000,200000,250000,500000].find(s=>max/s<=4)||Math.ceil(max/4);
   const top=Math.ceil(max/step)*step;const W=640,H=230,L=58,B=28,T=18,R=8;const bw=(W-L-R)/data.length;const y=v=>T+(H-T-B)*(1-v/top);
   let g='';for(let t=0;t<=top+0.001;t+=step){g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${fmtNum(t,0)}</text>`;}
   const kfmt=v=>v>=1000?fmtNum(v/1000,v>=100000?0:1).replace(',0','')+'k':fmtNum(v,0);
   const bars=data.map((x,i)=>{const h=Math.max(0,y(0)-y(Math.max(0,x.v)));const cx=L+i*bw+bw/2;
-    return `<rect class="bar ${x.cur?'cur':''}" x="${(L+i*bw+bw*0.18).toFixed(1)}" y="${(y(0)-h).toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>${x.full} : ${eur(x.v)} TTC</title></rect>
+    return `<rect class="bar ${x.cur?'cur':''}" x="${(L+i*bw+bw*0.18).toFixed(1)}" y="${(y(0)-h).toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>${x.full} : ${eur(x.v)} ${caLbl()}</title></rect>
     ${x.v>0?`<text class="v" x="${cx}" y="${(y(0)-h-4).toFixed(1)}" text-anchor="middle">${kfmt(x.v)}</text>`:''}
     <text x="${cx}" y="${H-10}" text-anchor="middle">${sc==='all'&&data.length>8?"'"+x.label.slice(2):x.label}</text>`;}).join('');
-  return totLine+`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(caTitle())}">${g}${bars}</svg><div class="muted" style="font-size:12.5px;padding-top:4px">Montants TTC des factures émises, avoirs déduits.${data.some(x=>x.cur)?(sc==='all'?" L'année en cours est en couleur.":' Le mois en cours est en couleur.'):''}</div>`;
+  return totLine+`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(caTitle())}">${g}${bars}</svg><div class="muted" style="font-size:12.5px;padding-top:4px">Montants ${caLbl()} des factures émises, avoirs déduits.${data.some(x=>x.cur)?(sc==='all'?" L'année en cours est en couleur.":' Le mois en cours est en couleur.'):''}</div>`;
 }
 function topPrestations(){
   const y=String(new Date().getFullYear());const m={};
